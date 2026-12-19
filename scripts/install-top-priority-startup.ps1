@@ -18,7 +18,7 @@ if (-not $ExePath -or -not (Test-Path $ExePath)) {
   exit 1
 }
 $taskName = '000_ClashDock'
-schtasks /Delete /TN '000_ClashPersonal' /F 2>$null | Out-Null
+Unregister-ScheduledTask -TaskName '000_ClashPersonal' -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
 $action = New-ScheduledTaskAction -Execute $ExePath -Argument '--autostart' -WorkingDirectory (Split-Path $ExePath -Parent)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -Priority 4 -MultipleInstances IgnoreNew
