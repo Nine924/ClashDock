@@ -24,7 +24,10 @@ function buildIco(pngBuffers, sizes) {
 
 app.whenReady().then(async () => {
   const svgPath = path.resolve('assets/icon.svg');
-  const dataUrl = 'data:image/svg+xml;base64,' + fs.readFileSync(svgPath).toString('base64');
+  const pngPath = path.resolve('assets/icon.png');
+  const dataUrl = fs.existsSync(svgPath)
+    ? 'data:image/svg+xml;base64,' + fs.readFileSync(svgPath).toString('base64')
+    : 'data:image/png;base64,' + fs.readFileSync(pngPath).toString('base64');
   const win = new BrowserWindow({ width: 256, height: 256, show: false, webPreferences: { offscreen: true } });
   await win.loadURL('data:text/html,<body style="margin:0;background:transparent"><canvas id="c"></canvas></body>');
   const sizes = [16, 32, 48, 64, 128, 256];

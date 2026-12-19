@@ -1,4 +1,8 @@
-# ClashDock（Clash 悬浮坞）
+<p align="center">
+  <img src="./assets/icon.png" width="112" height="112" alt="ClashDock Logo" />
+</p>
+
+<h1 align="center">ClashDock（Clash 悬浮坞）</h1>
 
 > Windows 液态玻璃 / 灵动岛桌面悬浮窗 —— 集 **Clash / Mihomo 代理控制**、**实时按量计费监控** 与 **多工具 AI 编程额度监测** 于一体的轻量桌面挂件。
 
