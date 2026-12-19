@@ -16,7 +16,7 @@
     "install:plugin": "node scripts/install-plugin.mjs",
     "shortcut": "node scripts/create-shortcut.mjs",
     "pack:exe": "npm run build && electron-builder --win portable",
-    "pack:release": "npm run build && electron-builder --win nsis zip"
+    "pack:release": "npm run build && electron-builder --win nsis zip --publish never"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.1",
