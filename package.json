@@ -1,0 +1,70 @@
+{
+  "name": "clashdock",
+  "version": "2.3.0",
+  "description": "ClashDock — Liquid Glass Dynamic Island desktop widget for Clash / Mihomo traffic billing, proxy control & AI quota monitoring",
+  "license": "MIT",
+  "author": "ClashDock Contributors",
+  "private": true,
+  "main": "dist/desktop/main.cjs",
+  "scripts": {
+    "build:ui": "vite build --config vite.config.ts",
+    "build:mcp-ui": "vite build --config vite.mcp.config.ts",
+    "build:node": "node scripts/build-node.mjs",
+    "build": "npm run build:ui && npm run build:mcp-ui && npm run build:node",
+    "start": "electron .",
+    "icon": "electron scripts/gen-icon.cjs",
+    "install:plugin": "node scripts/install-plugin.mjs",
+    "shortcut": "node scripts/create-shortcut.mjs",
+    "pack:exe": "npm run build && electron-builder --win portable",
+    "pack:release": "npm run build && electron-builder --win nsis zip"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "js-yaml": "^4.1.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "sql.js": "^1.13.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "34.5.8",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.2.0"
+  },
+  "build": {
+    "appId": "io.github.clashdock.app",
+    "productName": "ClashDock",
+    "directories": { "output": "release" },
+    "files": ["dist/**/*", "assets/icon.png", "assets/icon.ico"],
+    "extraResources": [
+      { "from": "assets/icon.png", "to": "assets/icon.png" },
+      { "from": "assets/icon.ico", "to": "assets/icon.ico" },
+      { "from": "dist/sql-wasm.wasm", "to": "sql-wasm.wasm" },
+      { "from": "scripts/install-top-priority-startup.ps1", "to": "scripts/install-top-priority-startup.ps1" }
+    ],
+    "win": {
+      "target": ["nsis", "zip"],
+      "icon": "assets/icon.ico",
+      "artifactName": "${productName}-Portable-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ClashDock",
+      "artifactName": "${productName}-Setup-${version}.exe"
+    },
+    "portable": { "artifactName": "${productName}-Portable-${version}.exe" }
+  }
+}

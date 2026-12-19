@@ -1,0 +1,202 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
+import { isQuotaCapsuleProviderVisible } from '@shared/defaults';
+import type { MonitorSnapshot } from '@shared/types';
+import { parseNodeRegion } from '@shared/region';
+import { fmtCny, fmtSpeed } from '../format';
+
+interface Props {
+  snap: MonitorSnapshot;
+  theme?: 'dark' | 'light' | 'asuka';
+  scale?: number;
+  onExpand: () => void;
+  onExpandQuota?: () => void;
+  onSync: () => void;
+  onToggleProxy: () => void;
+  onPingCurrent: () => void;
+  onDrag: (dx: number, dy: number) => void;
+  onResizeCapsule: (edge: string, dx: number, dy: number) => void;
+}
+
+export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onResizeCapsule }: Props) {
+  const [flash, setFlash] = useState(false);
+  const lastSyncRef = useRef<number | null>(snap.officialSyncedAt);
+  const dragRef = useRef<{ active: boolean; moved: boolean; lx: number; ly: number }>({
+    active: false, moved: false, lx: 0, ly: 0
+  });
+  const rzRef = useRef({ edge: '', lx: 0, ly: 0 });
+
+  useEffect(() => {
+    if (snap.officialSyncedAt && snap.officialSyncedAt !== lastSyncRef.current) {
+      lastSyncRef.current = snap.officialSyncedAt;
+      setFlash(true);
+      const t = setTimeout(() => setFlash(false), 900);
+      return () => clearTimeout(t);
+    }
+  }, [snap.officialSyncedAt]);
+
+  const bal = snap.estimatedBalanceCny;
+  const low = bal !== null && bal <= snap.config.lowBalanceCny;
+  const crit = bal !== null && bal <= 2;
+  const speed = snap.proxyDownBps + snap.proxyUpBps;
+  const level = !snap.connected || !snap.systemProxyEnabled ? 'offline' : crit ? 'danger' : low ? 'warn' : '';
+  const estGb = bal !== null && snap.currentPricePerGb > 0 ? bal / snap.currentPricePerGb : null;
+  const region = parseNodeRegion(snap.currentNode);
+
+  const island = Boolean(snap.config.dynamicIsland);
+  const capScale = Math.max(0.72, Math.min(1.35, scale || 1));
+  const detectedApps = snap.aiQuota?.detectedApps || [];
+  const visibleCapsuleApps = detectedApps.filter(prov => isQuotaCapsuleProviderVisible(snap.config, prov));
+  const showQuota = visibleCapsuleApps.length > 0;
+  const qLow = snap.config.quotaLowThresholdPct ?? 20;
+  const toneOf = (pct: number | null) => pct === null ? '' : pct <= Math.max(5, Math.round(qLow / 2)) ? 'danger' : pct <= qLow ? 'warn' : 'ok';
+  const quotaBadges = showQuota ? visibleCapsuleApps.map(prov => {
+    const list = (snap.aiQuota?.accounts || []).filter(a => a.provider === prov);
+    const acc = list.find(a => a.isActive) || list[0];
+    const pct = acc ? (acc.primaryBottleneckPct ?? acc.geminiBottleneckPct ?? null) : null;
+    const winLbl = acc?.primaryBottleneckLabel || (acc?.geminiBottleneckWindow === 'weekly' ? '周' : acc?.geminiBottleneckWindow === '5h' ? '5h' : null);
+    const shortLbl = visibleCapsuleApps.length > 1
+      ? (prov === 'codex' ? 'GPT' : 'AGY')
+      : (prov === 'codex' ? (winLbl ? `G·${winLbl}` : 'GPT') : (winLbl || 'AGY'));
+    const tip = prov === 'codex'
+      ? (acc ? `${acc.alias || acc.email} · ${acc.tierLabel} (${acc.isActive ? '在线' : '快照'})\nCodex 余量：${pct !== null ? Math.round(pct) + '%' : '--'}${winLbl ? ` (${winLbl}池)` : ''}\n点击展开查看 Codex (GPT) 完整额度` : 'Codex (GPT) 等待同步 · 点击展开')
+      : (acc ? `${acc.alias || acc.email} (${acc.isActive ? '活跃' : '快照'})\nAGY Gemini：${pct !== null ? Math.round(pct) + '%' : '--'}${winLbl ? ` (${winLbl}池)` : ''}\n点击展开查看 Antigravity 完整额度` : 'Antigravity 等待连接 · 点击展开');
+    return { prov, pct, tone: toneOf(pct), shortLbl, tip };
+  }) : [];
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button, .cap-rz')) return;
+    dragRef.current = { active: true, moved: false, lx: e.screenX, ly: e.screenY };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!dragRef.current.active || island) return;
+    const dx = e.screenX - dragRef.current.lx;
+    const dy = e.screenY - dragRef.current.ly;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragRef.current.moved = true;
+    if (dx || dy) {
+      dragRef.current.lx = e.screenX;
+      dragRef.current.ly = e.screenY;
+      onDrag(dx, dy);
+    }
+  };
+  const onPointerUp = () => {
+    const wasClick = dragRef.current.active && !dragRef.current.moved;
+    dragRef.current.active = false;
+    if (wasClick) onExpand();
+  };
+  const onRzDown = (edge: string) => (e: React.PointerEvent) => {
+    e.stopPropagation();
+    rzRef.current = { edge, lx: e.screenX, ly: e.screenY };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onRzMove = (e: React.PointerEvent) => {
+    if (!rzRef.current.edge) return;
+    const dx = e.screenX - rzRef.current.lx;
+    const dy = e.screenY - rzRef.current.ly;
+    rzRef.current.lx = e.screenX;
+    rzRef.current.ly = e.screenY;
+    if (dx || dy) onResizeCapsule(rzRef.current.edge, dx, dy);
+  };
+  const onRzUp = () => { rzRef.current.edge = ''; };
+
+  const onGlassHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${((e.clientX - r.left) / r.width) * 100}%`);
+    e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
+  };
+
+  return (
+    <div className={`capsule-wrap ${island ? 'island' : ''}`}>
+      <div
+        className={`capsule ${level} ${island ? 'island' : ''} ${quotaBadges.length >= 2 ? 'with-quota-2' : quotaBadges.length === 1 ? 'with-quota' : ''}`}
+        style={{ zoom: capScale } as React.CSSProperties}
+        onMouseMove={onGlassHover}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        title={`${island ? '灵动岛模式（顶栏居中）· ' : '拖动调整位置 · '}点击展开详情 · 拖动左右/底部边缘缩放大小${estGb ? ` · 约可用 ${estGb.toFixed(1)} GB` : ''}`}
+      >
+        {(['w', 'e', 's', 'sw', 'se'] as const).map(edge => (
+          <div key={edge} className={`cap-rz cap-rz-${edge}`} onPointerDown={onRzDown(edge)} onPointerMove={onRzMove} onPointerUp={onRzUp} />
+        ))}
+        {flash && <div className="liquid-sweep" />}
+        <button
+          onClick={e => { e.stopPropagation(); onToggleProxy(); }}
+          title={snap.systemProxyEnabled ? '梯子已开启（点击一键关闭系统代理）' : '梯子已关闭（点击一键开启系统代理）'}
+          style={{ border: 'none', background: 'transparent', padding: 4, margin: -4, cursor: 'pointer', display: 'grid', placeItems: 'center', zIndex: 2 }}
+        >
+          <div className={`beacon ${level} ${speed > 200 * 1024 ? 'fast' : ''}`}>
+            <div className="beacon-ring" />
+            <div className="beacon-dot" />
+          </div>
+        </button>
+        {theme === 'asuka' && (
+          <svg className="asuka-clips" width="18" height="10" viewBox="0 0 22 12" aria-hidden="true">
+            <path d="M1 10 L4 2 L9 2 L10 10 Z" fill="#ef4444" stroke="#fff7ed" strokeWidth="1.1" />
+            <path d="M12 10 L13 2 L18 2 L21 10 Z" fill="#ef4444" stroke="#fff7ed" strokeWidth="1.1" />
+          </svg>
+        )}
+        <span className={`cap-bal tabular ${flash ? 'calib-flash' : ''}`}>{fmtCny(bal, 2)}</span>
+        <span className="cap-sep" />
+        <div className="cap-meta tabular">
+          <span className="cap-today" title="今日代理花费">今 {fmtCny(snap.todayCostCny, 2)}</span>
+          <span className="cap-speed" title="实时代理网速（已剔除直连）">↓{fmtSpeed(snap.proxyDownBps)}</span>
+          <span
+            className="cap-region"
+            title={`当前节点：${snap.currentNode || '未选择'}${snap.currentExitIp ? ` · ${snap.currentExitIp}` : ''}${typeof snap.currentPurityScore === 'number' ? ` · 纯净度 ${snap.currentPurityScore}` : ''}`}
+          >
+            {region.flag} {region.label}
+          </span>
+          <span className={`cap-price ${snap.isHighPriceNode ? 'high' : ''}`} title={snap.currentNode || '当前节点'}>
+            ¥{snap.currentPricePerGb.toFixed(2)}/G
+          </span>
+          <button
+            onClick={e => { e.stopPropagation(); onPingCurrent(); }}
+            title={`当前节点延迟：${snap.currentNodeDelayMs === -1 ? '超时（可能断联）' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '检测中'} · 点击立即重测`}
+            className="mini-pill tabular"
+            style={{
+              padding: '2px 6px', fontSize: 10.5,
+              color: snap.currentNodeDelayMs === -1 ? 'var(--rose)' : !snap.currentNodeDelayMs ? 'var(--text-3)' : snap.currentNodeDelayMs < 150 ? 'var(--emerald)' : snap.currentNodeDelayMs < 350 ? 'var(--amber)' : 'var(--rose)',
+              borderColor: snap.currentNodeDelayMs === -1 ? 'rgba(251,113,133,0.5)' : undefined
+            }}
+          >
+            {snap.currentNodeDelayMs === -1 ? '超时' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '--'}
+          </button>
+          {quotaBadges.map(b => {
+            const p = b.pct !== null ? Math.max(0, Math.min(100, b.pct)) : 0;
+            const rounded = b.pct !== null ? Math.round(b.pct) : null;
+            const r = 10.2, c = 2 * Math.PI * r, dash = c * (1 - p / 100);
+            return (
+              <button
+                key={b.prov}
+                onClick={e => { e.stopPropagation(); (onExpandQuota || onExpand)(); }}
+                title={b.tip}
+                className={`cap-quota-pill tabular ${b.tone} ${b.prov}`}
+              >
+                <span className="cap-mini-ring">
+                  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle className="cap-ring-bg" cx="12" cy="12" r={r} strokeWidth="2.3" />
+                    {b.pct !== null && (
+                      <circle className={`cap-ring-fg ${b.tone}`} cx="12" cy="12" r={r} strokeWidth="2.3" strokeDasharray={c} strokeDashoffset={dash} transform="rotate(-90 12 12)" />
+                    )}
+                  </svg>
+                  <span className={`cap-ring-val ${rounded !== null && rounded >= 100 ? 'three' : ''}`}>
+                    {rounded !== null ? rounded : '--'}
+                  </span>
+                </span>
+                <span className="cap-ring-lbl">{b.shortLbl}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button className="cap-btn" onClick={onSync} title="同步官方余额">
+          <RefreshCw size={12} className={snap.syncing ? 'spin' : ''} />
+        </button>
+        <button className="cap-btn" onClick={onExpand} title="展开监控面板" style={{ marginLeft: 0 }}>
+          <ChevronDown size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}

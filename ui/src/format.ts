@@ -1,0 +1,28 @@
+export function fmtBytes(b: number): string {
+  if (!Number.isFinite(b) || b <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let idx = 0;
+  let v = b;
+  while (v >= 1024 && idx < units.length - 1) { v /= 1024; idx += 1; }
+  return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[idx]}`;
+}
+
+export function fmtSpeed(bps: number): string {
+  if (bps < 1024) return `${Math.max(0, Math.round(bps))} B/s`;
+  if (bps < 1024 ** 2) return `${(bps / 1024).toFixed(1)} KB/s`;
+  return `${(bps / 1024 ** 2).toFixed(2)} MB/s`;
+}
+
+export function fmtCny(v: number | null, digits = 2): string {
+  if (v === null || !Number.isFinite(v)) return '--';
+  return `¥${v.toFixed(digits)}`;
+}
+
+export function fmtRelTime(ts: number | null): string {
+  if (!ts) return '未同步';
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 10) return '刚刚校准';
+  if (sec < 60) return `${sec}秒前`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}分钟前`;
+  return `${Math.floor(sec / 3600)}小时前`;
+}

@@ -1,0 +1,28 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+release/
+app/
+app_new/
+*.exe
+*.zip
+*.msi
+*.blockmap
+*.yml.bak
+
+# Local runtime databases & backups
+*.db
+*.db-journal
+*.bak*
+*.log
+
+# Unused personal / draft assets
+assets/icon-*.jpg
+assets/icon-source.jpg
+assets/asuka-art.jpg
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

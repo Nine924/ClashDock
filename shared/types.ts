@@ -1,0 +1,268 @@
+export type BillingMode = 'per_node_cny' | 'package_quota' | 'flat_rate';
+export type ProxyMode = 'rule' | 'global' | 'direct';
+export type CoreMode = 'verge' | 'standalone' | 'offline';
+export type McpThemeMode = 'smart_yield' | 'follow_desktop' | 'host_only';
+
+export interface ProfileSummary {
+  uid: string;
+  name: string;
+  updatedAt: number | null;
+  isCurrent: boolean;
+}
+
+export interface ConnectionItem {
+  id: string;
+  host: string;
+  process: string;
+  rule: string;
+  chain: string;
+  isDirect: boolean;
+  upload: number;
+  download: number;
+  start: string;
+}
+
+export interface RuleItem {
+  type: string;
+  payload: string;
+  proxy: string;
+}
+
+export interface NodePriceInfo {
+  name: string;
+  pricePerGb: number;
+  multiplier: number;
+  isOverride: boolean;
+  isHighPrice: boolean;
+  delayMs?: number | null;
+  exitIp?: string | null;
+  purityScore?: number | null;
+  purityLabel?: string | null;
+  usedBefore?: boolean;
+}
+
+export interface DayDetailResp {
+  date: string;
+  row: DailyLedgerRow | null;
+  nodes: NodeUsageStat[];
+}
+
+export interface NodeUsageStat {
+  node: string;
+  pricePerGb: number;
+  uploadBytes: number;
+  downloadBytes: number;
+  totalBytes: number;
+  costCny: number;
+}
+
+export interface DailyLedgerRow {
+  date: string;
+  uploadBytes: number;
+  downloadBytes: number;
+  totalBytes: number;
+  costCny: number;
+  endBalanceCny: number | null;
+}
+
+export interface AlertItem {
+  id: string;
+  level: 'info' | 'warn' | 'danger';
+  title: string;
+  message: string;
+  timestamp: number;
+}
+
+export interface MonitorConfig {
+  billingMode: BillingMode;
+  packagePriceCny: number;
+  flatPricePerGb: number;
+  defaultPricePerGb: number;
+  highPriceThresholdCny: number;
+  lowBalanceCny: number;
+  dailyBudgetCny: number;
+  rechargeUrl: string;
+  syncIntervalMin: number;
+  customSubUrl: string;
+  customApiUrl: string;
+  customApiSecret: string;
+  customKernelPath: string;
+  nodePriceOverrides: Record<string, number>;
+  alwaysOnTop: boolean;
+  capsuleAlwaysOnTop: boolean;
+  panelAlwaysOnTop: boolean;
+  pinToDesktop: boolean;
+  clickThrough: boolean;
+  theme: 'dark' | 'light' | 'asuka' | 'auto';
+  mcpThemeMode: McpThemeMode;
+  glassStyle: 'liquid' | 'frosted';
+  glassOpacity: number;
+  glintStrength: number;
+  autoStart: boolean;
+  autoStartCore: boolean;
+  autoEnableProxyOnStart: boolean;
+  autoSelectNodeOnStart: boolean;
+  autoRecoverOnTimeout: boolean;
+  autoUpdateOnSingleTimeout: boolean;
+  preferHighPurityIp: boolean;
+  defaultNode: string;
+  lockRegion: string;
+  regionOrder: string[];
+  notificationsEnabled: boolean;
+  widgetPos: { x: number; y: number } | null;
+  panelSize: { w: number; h: number } | null;
+  dynamicIsland: boolean;
+  capsuleScale: number;
+  showCapsuleQuotaBadge: boolean;
+  quotaVisibleProviders: Partial<Record<AiProvider, boolean>>;
+  quotaCapsuleProviders: Partial<Record<AiProvider, boolean>>;
+  quotaVisiblePools: Record<string, boolean>;
+  quotaLowThresholdPct: number;
+  quotaNotifyReset: boolean;
+  quotaPrivacyMask: boolean;
+  quotaManualRefreshEnabled: boolean;
+}
+
+export type AiProvider = 'antigravity' | 'codex';
+
+export interface AiProviderStatus {
+  provider: AiProvider;
+  label: string;
+  shortLabel: string;
+  installed: boolean;
+  connected: boolean;
+  activeEmail: string | null;
+  lastCheckedAt: number | null;
+  lastError: string | null;
+}
+
+export interface AiQuotaBucket {
+  window: '5h' | 'weekly';
+  windowMinutes?: number | null;
+  remainingPct: number;
+  usedPct: number;
+  resetAt: number | null;
+  resetTimeIso: string | null;
+  estimatedReset: boolean;
+  label?: string;
+}
+
+export interface AiQuotaPool {
+  poolKey: string;
+  poolLabel: string;
+  fiveHour: AiQuotaBucket | null;
+  weekly: AiQuotaBucket | null;
+}
+
+export interface AiQuotaDailyStat {
+  date: string;
+  consumedPct: number;
+  samples: number;
+}
+
+export interface AiQuotaForecast {
+  bottleneckWindow: '5h' | 'weekly' | null;
+  bottleneckPct: number | null;
+  cap5hEqM: number;
+  capWeeklyEqM: number;
+  remainingEqM: number | null;
+  remainingRawM: number | null;
+  recentHitRate: number;
+  recentThinkingShare: number;
+  recentOutputRatio: number;
+  recentRawM: number;
+  recentEqM: number;
+  calibrationSamples: number;
+}
+
+export interface AiAccountQuota {
+  accountKey: string;
+  provider: AiProvider;
+  email: string;
+  alias: string;
+  pinned: boolean;
+  sortOrder: number;
+  tier: 'ULTRA' | 'PRO' | 'PLUS' | 'TEAM' | 'ENTERPRISE' | 'GO' | 'EDU' | 'FREE' | 'UNKNOWN';
+  tierLabel: string;
+  workspaceName?: string | null;
+  credits?: { hasCredits: boolean; unlimited: boolean; balance: string | null } | null;
+  isActive: boolean;
+  source: 'local' | 'snapshot' | 'manual';
+  pools: AiQuotaPool[];
+  forecast: AiQuotaForecast | null;
+  tightestRemainingPct: number | null;
+  primaryBottleneckPct: number | null;
+  primaryBottleneckLabel: string | null;
+  geminiBottleneckPct: number | null;
+  geminiBottleneckWindow: '5h' | 'weekly' | null;
+  lastSyncedAt: number;
+  manualCredBound: boolean;
+  lastError: string | null;
+  daily7d: AiQuotaDailyStat[];
+}
+
+export interface AiQuotaSnapshot {
+  detectedApps: AiProvider[];
+  providers: AiProviderStatus[];
+  desktopConnected: boolean;
+  activeEmail: string | null;
+  syncing: boolean;
+  lastCheckedAt: number | null;
+  lastError: string | null;
+  accounts: AiAccountQuota[];
+}
+
+export interface MonitorSnapshot {
+  timestamp: number;
+  connected: boolean;
+  coreMode: CoreMode;
+  kernelError?: string | null;
+  detectedHostThemePlugin: string | null;
+  clashVersion: string;
+  systemProxyEnabled: boolean;
+  proxyMode: ProxyMode;
+  allowLan: boolean;
+  ipv6: boolean;
+  mixedPort: number;
+  testingDelays: boolean;
+  updatingNodes: boolean;
+  probingPurity: boolean;
+  currentExitIp: string | null;
+  currentPurityScore: number | null;
+  currentPurityDetail: string;
+  activeProfileUid: string;
+  profiles: ProfileSummary[];
+  profileName: string;
+  accountStatus: string;
+  officialBalanceCny: number | null;
+  estimatedBalanceCny: number | null;
+  sinceSyncDeductedCny: number;
+  officialSyncedAt: number | null;
+  syncing: boolean;
+  lastSyncError: string | null;
+  subUploadBytes: number;
+  subDownloadBytes: number;
+  subTotalBytes: number;
+  subExpireTs: number | null;
+  currentGroup: string;
+  currentNode: string;
+  currentPricePerGb: number;
+  currentNodeDelayMs: number | null;
+  isHighPriceNode: boolean;
+  proxyDownBps: number;
+  proxyUpBps: number;
+  directDownBps: number;
+  directUpBps: number;
+  activeProxyConns: number;
+  todayBytes: number;
+  todayCostCny: number;
+  monthBytes: number;
+  monthCostCny: number;
+  speedHistory: number[];
+  nodeBreakdown: NodeUsageStat[];
+  allNodes: NodePriceInfo[];
+  dailyHistory: DailyLedgerRow[];
+  alerts: AlertItem[];
+  aiQuota: AiQuotaSnapshot;
+  config: MonitorConfig;
+}
