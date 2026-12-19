@@ -5,6 +5,7 @@ import { sanitizeConfig } from '../shared/defaults';
 import { isNodeDead, parseNodeRegion, pickBestNodeWithStatus } from '../shared/region';
 import type { AiQuotaSnapshot, AlertItem, ConnectionItem, CoreMode, DayDetailResp, MonitorConfig, MonitorSnapshot, NodePriceInfo, ProfileSummary, ProxyMode, RuleItem } from '../shared/types';
 import { AiQuotaEngine } from './quota/engine';
+import { logDiag } from './diag-log';
 import { ManagedKernel } from './kernel';
 import { discoverMihomoEndpoint, mihomoApi, MihomoEndpoint } from './mihomo';
 import { ClashProfileMeta, isInfoNode, parseBalanceFromNames, parseNodePrice, readClashProfileMeta } from './parser';
@@ -166,7 +167,14 @@ export class BillingMeterEngine {
   onSystemResume(): void {
     this.resumeCooldownUntil = Date.now() + 8_000;
     this.consecutivePingFails = 0;
+    logDiag('power', 'system resume detected; entering 8s cooldown');
     this.scheduleQuickSyncRetry(8_500);
+  }
+
+  private hasActiveAiLongStream(): boolean {
+    return this.latestConnections.some(
+      c => !c.isDirect && /googleapis\.com|openai\.com|chatgpt\.com|anthropic\.com|claude\.ai|githubcopilot\.com/i.test(c.host)
+    );
   }
 
   private scheduleQuickSyncRetry(delayMs: number): void {
@@ -316,6 +324,8 @@ export class BillingMeterEngine {
 
   async selectNode(node: string): Promise<MonitorSnapshot> {
     if (this.endpoint && this.currentGroup && node) {
+      const prev = this.currentNode;
+      logDiag('proxy', 'selectNode', { from: prev, to: node });
       await mihomoApi.selectProxy(this.endpoint, this.currentGroup, node);
       await this.syncGlobalProxy(node);
       this.currentNode = node;
@@ -415,7 +425,7 @@ export class BillingMeterEngine {
 
   async pingCurrentNode(manual = false): Promise<MonitorSnapshot> {
     if (!this.endpoint || !this.currentNode || this.pingingCurrent) return this.getSnapshot(true);
-    if (!manual && this.proxyDownBps + this.proxyUpBps > 1024) {
+    if (!manual && (this.proxyDownBps + this.proxyUpBps > 1024 || this.hasActiveAiLongStream())) {
       this.consecutivePingFails = 0;
       this.lastPingNode = this.currentNode;
       return this.getSnapshot(true);
@@ -437,6 +447,7 @@ export class BillingMeterEngine {
       this.emit();
     }
     if (isNodeDead(measured) && !manual && this.manageKernel && this.systemProxyEnabled && (this.config.autoRecoverOnTimeout ?? true) && !this.recoveringTimeout) {
+      logDiag('health', 'pingCurrentNode timed out; scheduling recovery check', { node, fails: this.consecutivePingFails });
       void this.recoverFromTimeout(node);
     }
     return this.getSnapshot(true);
@@ -446,11 +457,12 @@ export class BillingMeterEngine {
     if (this.recoveringTimeout || !this.endpoint) return;
     this.recoveringTimeout = true;
     try {
-      for (let retry = 0; retry < 2; retry += 1) {
-        await new Promise(r => setTimeout(r, 2000));
+      for (let retry = 0; retry < 3; retry += 1) {
+        await new Promise(r => setTimeout(r, 3000));
         if (this.currentNode !== deadNode || !this.endpoint) return;
-        if (this.proxyDownBps + this.proxyUpBps > 1024) {
+        if (this.proxyDownBps + this.proxyUpBps > 1024 || this.hasActiveAiLongStream()) {
           this.consecutivePingFails = 0;
+          logDiag('health', 'aborted recovery because active AI/proxy stream detected', { node: deadNode });
           return;
         }
         const recheck = await mihomoApi.testProxyDelay(this.endpoint, deadNode).catch(() => null);
@@ -463,9 +475,11 @@ export class BillingMeterEngine {
       }
       if (!(await checkDirectInternetOnline())) {
         this.pushAlert('local-offline', 'warn', '本地网络疑似断开', '直连检测未通，已跳过节点切换与订阅更新以避免误操作', 120_000);
+        logDiag('health', 'skipped recovery: direct internet offline');
         return;
       }
-      const canSubUpdate = this.kernel.isRunning() && (this.config.autoUpdateOnSingleTimeout ?? true);
+      const canSubUpdate = this.kernel.isRunning() && (this.config.autoUpdateOnSingleTimeout ?? true) && !this.hasActiveAiLongStream();
+      logDiag('health', 'triggering smartSelectNode recovery', { deadNode, canSubUpdate });
       await this.smartSelectNode({ retest: true, allowSubUpdate: canSubUpdate, forceSwitch: true });
     } finally {
       this.recoveringTimeout = false;
@@ -547,7 +561,8 @@ export class BillingMeterEngine {
   async flushDnsCache(): Promise<void> { if (this.endpoint) await mihomoApi.flushFakeIp(this.endpoint); }
   async restartCore(): Promise<MonitorSnapshot> {
     if (this.manageKernel) {
-      this.kernel.stop();
+      logDiag('kernel', 'manual restartCore requested');
+      this.kernel.stop('manual-restart');
       this.connected = false;
       this.endpoint = null;
       await new Promise(r => setTimeout(r, 300));
@@ -666,14 +681,21 @@ export class BillingMeterEngine {
           changedNodes = applied.changedNodes;
           for (const n of changedNodes) delete this.nodeIpMap[n];
           if (applied.proxiesChanged) {
-            await mihomoApi.reloadConfig(this.endpoint, applied.cvPath);
-            reloaded = true;
-            await new Promise(r => setTimeout(r, 350));
-            await this.pollProxies();
-            if (prevNode && this.proxyNames.includes(prevNode) && this.currentGroup) {
-              await mihomoApi.selectProxy(this.endpoint, this.currentGroup, prevNode).catch(() => {});
-              await this.syncGlobalProxy(prevNode);
+            if (!manual && this.hasActiveAiLongStream()) {
+              logDiag('reload', 'deferred auto reloadConfig while AI stream active', { changed: changedNodes.length });
+            } else {
+              logDiag('reload', 'calling mihomoApi.reloadConfig', { manual, changed: changedNodes.length });
+              await mihomoApi.reloadConfig(this.endpoint, applied.cvPath);
+              reloaded = true;
+            }
+            if (reloaded) {
+              await new Promise(r => setTimeout(r, 350));
               await this.pollProxies();
+              if (prevNode && this.proxyNames.includes(prevNode) && this.currentGroup) {
+                await mihomoApi.selectProxy(this.endpoint, this.currentGroup, prevNode).catch(() => {});
+                await this.syncGlobalProxy(prevNode);
+                await this.pollProxies();
+              }
             }
           }
           this.savePurityState();

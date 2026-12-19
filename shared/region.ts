@@ -83,7 +83,8 @@ function effectiveCostWithinTier(n: NodePriceInfo, preferPurity: boolean): numbe
   if (!preferPurity || typeof n.purityScore !== 'number') return basePrice + delayCost;
   const usedCredit = n.usedBefore && n.purityScore >= 75 ? 0.015 : 0;
   const purityCredit = Math.max(0, n.purityScore - 75) * 0.0012;
-  return basePrice - usedCredit - purityCredit + delayCost;
+  const routeCredit = /\b(CN2|GIA|IEPL|IPLC)\b/i.test(n.name) ? 0.035 : 0;
+  return basePrice - usedCredit - purityCredit - routeCredit + delayCost;
 }
 
 export function compareNodeByPolicy(a: NodePriceInfo, b: NodePriceInfo, preferPurity: boolean): number {
