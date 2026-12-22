@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '../shared/types';
+import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '../shared/types';
 
 export interface DesktopBridge {
   getSnapshot: () => Promise<MonitorSnapshot>;
@@ -33,7 +33,13 @@ export interface DesktopBridge {
   openRecharge: () => Promise<void>;
   boostStartup: () => Promise<boolean>;
   setExpanded: (expanded: boolean) => Promise<void>;
+  setIgnoreMouse: (ignore: boolean) => void;
   startDrag: (dx: number, dy: number) => void;
+  dragBegin: () => void;
+  dragMove: () => void;
+  dragEnd: () => void;
+  listDisplays: () => Promise<DisplayOption[]>;
+  moveToDisplay: (displayId: number | null) => Promise<void>;
   resizeEdge: (edge: string, dx: number, dy: number) => void;
   resizeCapsule: (edge: string, dx: number, dy: number) => void;
   onCapsuleScale: (cb: (scale: number) => void) => () => void;
@@ -77,7 +83,13 @@ const bridge: DesktopBridge = {
   openRecharge: () => ipcRenderer.invoke('app:open-recharge'),
   boostStartup: () => ipcRenderer.invoke('app:boost-startup'),
   setExpanded: (expanded) => ipcRenderer.invoke('window:set-expanded', expanded),
+  setIgnoreMouse: (ignore) => ipcRenderer.send('window:set-ignore-mouse', ignore),
   startDrag: (dx, dy) => ipcRenderer.send('window:move-by', dx, dy),
+  dragBegin: () => ipcRenderer.send('window:drag-begin'),
+  dragMove: () => ipcRenderer.send('window:drag-move'),
+  dragEnd: () => ipcRenderer.send('window:drag-end'),
+  listDisplays: () => ipcRenderer.invoke('app:list-displays'),
+  moveToDisplay: (displayId) => ipcRenderer.invoke('window:move-to-display', displayId),
   resizeEdge: (edge, dx, dy) => ipcRenderer.send('window:resize-edge', edge, dx, dy),
   resizeCapsule: (edge, dx, dy) => ipcRenderer.send('window:resize-capsule', edge, dx, dy),
   onCapsuleScale: (cb) => {

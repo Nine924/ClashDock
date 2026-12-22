@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '@shared/types';
+import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '@shared/types';
 import { Capsule } from './components/Capsule';
 import { Dashboard } from './components/Dashboard';
 import './styles.css';
@@ -39,7 +39,13 @@ declare global {
       openRecharge: () => Promise<void>;
       boostStartup: () => Promise<boolean>;
       setExpanded: (expanded: boolean) => Promise<void>;
+      setIgnoreMouse: (ignore: boolean) => void;
       startDrag: (dx: number, dy: number) => void;
+      dragBegin: () => void;
+      dragMove: () => void;
+      dragEnd: () => void;
+      listDisplays: () => Promise<DisplayOption[]>;
+      moveToDisplay: (displayId: number | null) => Promise<void>;
       resizeEdge: (edge: string, dx: number, dy: number) => void;
       resizeCapsule: (edge: string, dx: number, dy: number) => void;
       onCapsuleScale: (cb: (scale: number) => void) => () => void;
@@ -59,7 +65,36 @@ function DesktopApp() {
     void bridge.getSnapshot().then(setSnap);
     const offSnap = bridge.onSnapshot(s => { setSnap(s); setLiveScale(null); });
     const offScale = bridge.onCapsuleScale(setLiveScale);
-    return () => { offSnap(); offScale(); };
+    let dragging = false;
+    let lastPass: boolean | null = null;
+    const syncPass = (pass: boolean) => {
+      if (lastPass === pass) return;
+      lastPass = pass;
+      bridge.setIgnoreMouse(pass);
+    };
+    const onMove = (e: MouseEvent) => {
+      if (dragging) return syncPass(false);
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      syncPass(!el?.closest('.capsule:not(.tucked), .panel, .peek-strip'));
+    };
+    const onDown = () => { dragging = true; syncPass(false); };
+    const onUp = () => { dragging = false; };
+    const onLeave = () => { if (!dragging) syncPass(true); };
+    window.addEventListener('mousemove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    document.addEventListener('mouseleave', onLeave);
+    window.addEventListener('blur', onLeave);
+    return () => {
+      offSnap(); offScale();
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      document.removeEventListener('mouseleave', onLeave);
+      window.removeEventListener('blur', onLeave);
+    };
   }, []);
 
   const theme: 'dark' | 'light' | 'asuka' = snap?.config.theme === 'asuka' ? 'asuka' : snap?.config.theme === 'light' ? 'light' : 'dark';
@@ -93,6 +128,9 @@ function DesktopApp() {
         onToggleProxy={() => void window.vpnBridge?.toggleProxy()}
         onPingCurrent={() => void window.vpnBridge?.pingCurrent()}
         onDrag={(dx, dy) => window.vpnBridge?.startDrag(dx, dy)}
+        onDragBegin={() => window.vpnBridge?.dragBegin()}
+        onDragMove={() => window.vpnBridge?.dragMove()}
+        onDragEnd={() => window.vpnBridge?.dragEnd()}
         onResizeCapsule={(edge, dx, dy) => window.vpnBridge?.resizeCapsule(edge, dx, dy)}
       />
     );
@@ -137,6 +175,9 @@ function DesktopApp() {
       onOpenRecharge={() => void window.vpnBridge?.openRecharge()}
       onCollapse={() => void toggleExpand(false)}
       onDrag={(dx, dy) => window.vpnBridge?.startDrag(dx, dy)}
+      onDragBegin={() => window.vpnBridge?.dragBegin()}
+      onDragMove={() => window.vpnBridge?.dragMove()}
+      onDragEnd={() => window.vpnBridge?.dragEnd()}
       onResizeEdge={(edge, dx, dy) => window.vpnBridge?.resizeEdge(edge, dx, dy)}
     />
   );

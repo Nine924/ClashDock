@@ -58,11 +58,14 @@ interface Props {
   onOpenRecharge: () => void;
   onCollapse?: () => void;
   onDrag?: (dx: number, dy: number) => void;
+  onDragBegin?: () => void;
+  onDragMove?: () => void;
+  onDragEnd?: () => void;
   onResizeEdge?: (edge: string, dx: number, dy: number) => void;
 }
 
 export function Dashboard(props: Props) {
-  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, onCollapse, onDrag, onResizeEdge } = props;
+  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota'>(initialView || 'vpn');
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
   useEffect(() => { if (initialView) setView(initialView); }, [initialView]);
@@ -86,17 +89,21 @@ export function Dashboard(props: Props) {
   const balParts = bal !== null ? bal.toFixed(4).split('.') : null;
 
   const onHeadDown = (e: React.PointerEvent) => {
-    if (mode !== 'desktop' || !onDrag || (e.target as HTMLElement).closest('button')) return;
+    if (mode !== 'desktop' || (!onDrag && !onDragMove) || (e.target as HTMLElement).closest('button')) return;
     dragRef.current = { active: true, lx: e.screenX, ly: e.screenY };
+    onDragBegin?.();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onHeadMove = (e: React.PointerEvent) => {
-    if (!dragRef.current.active || !onDrag) return;
+    if (!dragRef.current.active) return;
     const dx = e.screenX - dragRef.current.lx;
     const dy = e.screenY - dragRef.current.ly;
     dragRef.current.lx = e.screenX;
     dragRef.current.ly = e.screenY;
-    if (dx || dy) onDrag(dx, dy);
+    if (dx || dy) {
+      if (onDragMove) onDragMove();
+      else onDrag?.(dx, dy);
+    }
   };
 
   const tabIdx = tab === 'overview' ? 0 : tab === 'nodes' ? 1 : tab === 'conns' ? 2 : tab === 'history' ? 3 : 4;
@@ -138,7 +145,7 @@ export function Dashboard(props: Props) {
           className={`p-head ${mode === 'mcp' ? 'no-drag' : ''}`}
           onPointerDown={onHeadDown}
           onPointerMove={onHeadMove}
-          onPointerUp={() => { dragRef.current.active = false; }}
+          onPointerUp={() => { if (dragRef.current.active) { dragRef.current.active = false; onDragEnd?.(); } }}
         >
           <div className="p-brand">
             <div className={`beacon ${!snap.connected ? 'offline' : level} ${snap.proxyDownBps > 200 * 1024 ? 'fast' : ''}`}>

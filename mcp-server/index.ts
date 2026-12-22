@@ -139,7 +139,7 @@ function readAppHtml(): string {
   return fs.readFileSync(file, 'utf8');
 }
 
-const server = new McpServer({ name: 'vpn-billing-monitor', version: '2.3.2' });
+const server = new McpServer({ name: 'vpn-billing-monitor', version: '2.3.3' });
 
 server.registerResource(
   'vpn-billing-ui',

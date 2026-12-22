@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { isQuotaProviderVisible } from '@shared/defaults';
-import type { BillingMode, MonitorConfig, MonitorSnapshot } from '@shared/types';
+import type { BillingMode, DisplayOption, MonitorConfig, MonitorSnapshot } from '@shared/types';
 
 interface Props {
   snap: MonitorSnapshot;
@@ -25,6 +25,13 @@ export function SettingsTab({ snap, config, isDesktop, onSave, onCoreOption, onF
   const [kernelPath, setKernelPath] = useState(config.customKernelPath || '');
   const [subUrl, setSubUrl] = useState('');
   const [saved, setSaved] = useState(false);
+  const [displays, setDisplays] = useState<DisplayOption[]>([]);
+  useEffect(() => {
+    if (!isDesktop) return;
+    void (window as any).vpnBridge?.listDisplays?.().then((d: DisplayOption[]) => {
+      if (Array.isArray(d)) setDisplays(d);
+    });
+  }, [isDesktop]);
 
   const handleSave = async () => {
     const patch: Partial<MonitorConfig> = {
@@ -140,9 +147,30 @@ export function SettingsTab({ snap, config, isDesktop, onSave, onCoreOption, onF
             <button type="button" role="switch" aria-checked={Boolean(config.dynamicIsland)} className={`ios-switch sm ${config.dynamicIsland ? 'on' : ''}`} onClick={() => void onSave({ dynamicIsland: !config.dynamicIsland })}><span className="ios-switch-thumb" /></button>
           </div>
           <div className="form-row">
+            <span>贴顶自动收起（悬停顶边弹出）</span>
+            <button type="button" role="switch" aria-checked={Boolean(config.autoHideTop)} className={`ios-switch sm ${config.autoHideTop ? 'on' : ''}`} onClick={() => void onSave({ autoHideTop: !config.autoHideTop })}><span className="ios-switch-thumb" /></button>
+          </div>
+          {displays.length > 0 && (
+            <div className="form-row">
+              <span>所在屏幕</span>
+              <select
+                className="inp"
+                style={{ width: 175 }}
+                value={config.preferredDisplayId == null ? '' : String(config.preferredDisplayId)}
+                onChange={e => {
+                  const v = e.target.value ? Number(e.target.value) : null;
+                  void (window as any).vpnBridge?.moveToDisplay?.(v);
+                }}
+              >
+                <option value="">自动跟随当前屏</option>
+                {displays.map(d => <option key={d.id} value={String(d.id)}>{d.label}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="form-row">
             <span>小胶囊大小 ({Math.round((config.capsuleScale ?? 1) * 100)}%)</span>
             <input
-              type="range" className="glass-slider" min={72} max={135} step={1}
+              type="range" className="glass-slider" min={55} max={135} step={1}
               value={Math.round((config.capsuleScale ?? 1) * 100)}
               onChange={e => void onSave({ capsuleScale: Number(e.target.value) / 100 })}
             />

@@ -15,11 +15,16 @@ interface Props {
   onToggleProxy: () => void;
   onPingCurrent: () => void;
   onDrag: (dx: number, dy: number) => void;
+  onDragBegin?: () => void;
+  onDragMove?: () => void;
+  onDragEnd?: () => void;
   onResizeCapsule: (edge: string, dx: number, dy: number) => void;
 }
 
-export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onResizeCapsule }: Props) {
+export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeCapsule }: Props) {
   const [flash, setFlash] = useState(false);
+  const [tucked, setTucked] = useState(false);
+  const tuckTimer = useRef<number | null>(null);
   const lastSyncRef = useRef<number | null>(snap.officialSyncedAt);
   const dragRef = useRef<{ active: boolean; moved: boolean; lx: number; ly: number }>({
     active: false, moved: false, lx: 0, ly: 0
@@ -44,7 +49,26 @@ export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSyn
   const region = parseNodeRegion(snap.currentNode);
 
   const island = Boolean(snap.config.dynamicIsland);
-  const capScale = Math.max(0.72, Math.min(1.35, scale || 1));
+  const autoHide = Boolean(snap.config.autoHideTop);
+  const capScale = Math.max(0.55, Math.min(1.35, scale || 1));
+
+  const cancelTuck = () => {
+    if (tuckTimer.current !== null) { window.clearTimeout(tuckTimer.current); tuckTimer.current = null; }
+  };
+  const scheduleTuck = (ms = 700) => {
+    cancelTuck();
+    if (!autoHide || dragRef.current.active || rzRef.current.edge) return;
+    tuckTimer.current = window.setTimeout(() => setTucked(true), ms);
+  };
+  const reveal = () => { cancelTuck(); setTucked(false); };
+  useEffect(() => {
+    if (!autoHide) { cancelTuck(); setTucked(false); return; }
+    scheduleTuck(1200);
+    return cancelTuck;
+  }, [autoHide]);
+  useEffect(() => {
+    if (autoHide && tucked) (window as any).vpnBridge?.setIgnoreMouse?.(true);
+  }, [autoHide, tucked]);
   const detectedApps = snap.aiQuota?.detectedApps || [];
   const visibleCapsuleApps = detectedApps.filter(prov => isQuotaCapsuleProviderVisible(snap.config, prov));
   const showQuota = visibleCapsuleApps.length > 0;
@@ -66,23 +90,28 @@ export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSyn
 
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button, .cap-rz')) return;
+    cancelTuck();
     dragRef.current = { active: true, moved: false, lx: e.screenX, ly: e.screenY };
+    onDragBegin?.();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragRef.current.active || island) return;
+    if (!dragRef.current.active) return;
     const dx = e.screenX - dragRef.current.lx;
     const dy = e.screenY - dragRef.current.ly;
-    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragRef.current.moved = true;
-    if (dx || dy) {
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
+    if (dragRef.current.moved && (dx || dy)) {
       dragRef.current.lx = e.screenX;
       dragRef.current.ly = e.screenY;
-      onDrag(dx, dy);
+      if (onDragMove) onDragMove();
+      else if (!island) onDrag(dx, dy);
     }
   };
   const onPointerUp = () => {
     const wasClick = dragRef.current.active && !dragRef.current.moved;
+    const wasMoved = dragRef.current.active && dragRef.current.moved;
     dragRef.current.active = false;
+    if (wasMoved) onDragEnd?.();
     if (wasClick) onExpand();
   };
   const onRzDown = (edge: string) => (e: React.PointerEvent) => {
@@ -107,15 +136,22 @@ export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSyn
   };
 
   return (
-    <div className={`capsule-wrap ${island ? 'island' : ''}`}>
+    <div className={`capsule-wrap ${island ? 'island' : ''} ${autoHide ? 'autohide' : ''}`}>
+      {autoHide && tucked && (
+        <div className="peek-strip" onMouseEnter={reveal} onClick={reveal} title="悬停弹出 ClashDock">
+          <div className="peek-bar" />
+        </div>
+      )}
       <div
-        className={`capsule ${level} ${island ? 'island' : ''} ${quotaBadges.length >= 2 ? 'with-quota-2' : quotaBadges.length === 1 ? 'with-quota' : ''}`}
+        className={`capsule ${level} ${island ? 'island' : ''} ${autoHide && tucked ? 'tucked' : ''} ${quotaBadges.length >= 2 ? 'with-quota-2' : quotaBadges.length === 1 ? 'with-quota' : ''}`}
         style={{ zoom: capScale } as React.CSSProperties}
+        onMouseEnter={reveal}
+        onMouseLeave={() => scheduleTuck(700)}
         onMouseMove={onGlassHover}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        title={`${island ? '灵动岛模式（顶栏居中）· ' : '拖动调整位置 · '}点击展开详情 · 拖动左右/底部边缘缩放大小${estGb ? ` · 约可用 ${estGb.toFixed(1)} GB` : ''}`}
+        title={`${island ? '灵动岛模式（横向拖动可切副屏）· ' : '拖动可自由跨屏移动 · '}点击展开详情 · 拖动边缘缩放${estGb ? ` · 约可用 ${estGb.toFixed(1)} GB` : ''}`}
       >
         {(['w', 'e', 's', 'sw', 'se'] as const).map(edge => (
           <div key={edge} className={`cap-rz cap-rz-${edge}`} onPointerDown={onRzDown(edge)} onPointerMove={onRzMove} onPointerUp={onRzUp} />

@@ -42,6 +42,8 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   widgetPos: null,
   panelSize: null,
   dynamicIsland: false,
+  autoHideTop: false,
+  preferredDisplayId: null,
   capsuleScale: 1,
   showCapsuleQuotaBadge: true,
   quotaVisibleProviders: {},

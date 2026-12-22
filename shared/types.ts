@@ -3,6 +3,14 @@ export type ProxyMode = 'rule' | 'global' | 'direct';
 export type CoreMode = 'verge' | 'standalone' | 'offline';
 export type McpThemeMode = 'smart_yield' | 'follow_desktop' | 'host_only';
 
+export interface DisplayOption {
+  id: number;
+  label: string;
+  primary: boolean;
+  width: number;
+  height: number;
+}
+
 export interface ProfileSummary {
   uid: string;
   name: string;
@@ -112,6 +120,8 @@ export interface MonitorConfig {
   widgetPos: { x: number; y: number } | null;
   panelSize: { w: number; h: number } | null;
   dynamicIsland: boolean;
+  autoHideTop: boolean;
+  preferredDisplayId: number | null;
   capsuleScale: number;
   showCapsuleQuotaBadge: boolean;
   quotaVisibleProviders: Partial<Record<AiProvider, boolean>>;

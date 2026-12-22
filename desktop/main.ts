@@ -7,14 +7,14 @@ import { BillingMeterEngine } from '../core/meter';
 import { startLocalApiServer } from '../core/server';
 import { LedgerStore } from '../core/store';
 import { isQuotaCapsuleProviderVisible, isQuotaProviderVisible } from '../shared/defaults';
-import type { MonitorConfig, MonitorSnapshot } from '../shared/types';
+import type { DisplayOption, MonitorConfig, MonitorSnapshot } from '../shared/types';
 
 const CAP_BASE_W = 512;
 const CAP_BADGE_EXTRA_W = 64;
 const CAP_BASE_H = 48;
-const CAP_PAD_SIDE = 22;
-const CAP_PAD_BOT = 22;
-const MIN_CAP_SCALE = 0.72;
+const CAP_PAD_SIDE = 10;
+const CAP_PAD_BOT = 12;
+const MIN_CAP_SCALE = 0.55;
 const MAX_CAP_SCALE = 1.35;
 const PANEL_W = 468;
 const PANEL_H = 676;
@@ -30,6 +30,8 @@ let expanded = false;
 let liveCapsuleScale: number | null = null;
 let liveQuotaBadgeCount = 0;
 let savePosTimer: NodeJS.Timeout | null = null;
+let lastIgnoreMouse: boolean | null = null;
+let dragAnchor: { cx: number; cy: number; wx: number; wy: number; w: number; h: number; dispId: number } | null = null;
 
 function assetPath(name: string): string {
   const candidates = [
@@ -52,20 +54,52 @@ function capsuleBaseW(cfg: MonitorConfig): number {
 
 function capsuleWindowSize(cfg: MonitorConfig) {
   const scale = Math.max(MIN_CAP_SCALE, Math.min(MAX_CAP_SCALE, Number(cfg.capsuleScale) || 1));
-  const padTop = cfg.dynamicIsland ? 5 : 10;
+  const padTop = cfg.autoHideTop ? 0 : cfg.dynamicIsland ? 4 : 6;
   return {
     w: Math.round(capsuleBaseW(cfg) * scale) + CAP_PAD_SIDE * 2,
     h: Math.round(CAP_BASE_H * scale) + padTop + CAP_PAD_BOT
   };
 }
 
-function clampToWorkArea(x: number, y: number, w: number, h: number, isExp = expanded) {
-  const disp = screen.getDisplayNearestPoint({ x: Math.round(x + w / 2), y: Math.round(y + h / 2) });
+function listDisplayOptions(): DisplayOption[] {
+  const primaryId = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    primary: d.id === primaryId,
+    width: d.bounds.width,
+    height: d.bounds.height,
+    label: `显示器 ${i + 1}${d.id === primaryId ? ' · 主屏' : ' · 副屏'} (${d.bounds.width}×${d.bounds.height})`
+  }));
+}
+
+function findDisplayById(id?: number | null) {
+  if (typeof id !== 'number') return null;
+  return screen.getAllDisplays().find(d => d.id === id) || null;
+}
+
+function clampToDisplay(disp: Electron.Display, x: number, y: number, w: number, h: number, isExp = expanded, autoHide = false) {
   const wa = disp.workArea;
-  const minY = wa.y - (isExp ? 16 : 6);
+  const minY = isExp ? wa.y - 10 : autoHide ? wa.y : wa.y - 4;
   return {
-    x: Math.max(wa.x - 14, Math.min(wa.x + wa.width - w + 14, Math.round(x))),
-    y: Math.max(minY, Math.min(wa.y + wa.height - h + 14, Math.round(y)))
+    x: Math.max(wa.x - 8, Math.min(wa.x + wa.width - w + 8, Math.round(x))),
+    y: autoHide && !isExp ? wa.y : Math.max(minY, Math.min(wa.y + wa.height - h + 8, Math.round(y)))
+  };
+}
+
+function clampToWorkArea(x: number, y: number, w: number, h: number, isExp = expanded, autoHide = false) {
+  const disp = screen.getDisplayNearestPoint({ x: Math.round(x + w / 2), y: Math.round(y + h / 2) });
+  return clampToDisplay(disp, x, y, w, h, isExp, autoHide);
+}
+
+function clampAcrossDisplays(x: number, y: number, w: number, h: number, cursorPt: Electron.Point) {
+  const all = screen.getAllDisplays();
+  const curDisp = screen.getDisplayNearestPoint(cursorPt);
+  const minX = Math.min(...all.map(d => d.workArea.x)) - 8;
+  const maxX = Math.max(...all.map(d => d.workArea.x + d.workArea.width)) - w + 8;
+  const wa = curDisp.workArea;
+  return {
+    x: Math.max(minX, Math.min(maxX, Math.round(x))),
+    y: Math.max(wa.y - 6, Math.min(wa.y + wa.height - h + 8, Math.round(y)))
   };
 }
 
@@ -77,37 +111,66 @@ function isPointOnAnyDisplay(x: number, y: number, w: number, h: number): boolea
   });
 }
 
-function targetBounds(cfg: MonitorConfig, isExp: boolean, refX?: number, refY?: number) {
+function targetBounds(cfg: MonitorConfig, isExp: boolean, refX?: number, refY?: number, forceDisplayId?: number | null) {
   const cap = capsuleWindowSize(cfg);
   const w = isExp ? Math.max(MIN_PANEL_W, Math.min(MAX_PANEL_W, cfg.panelSize?.w ?? PANEL_W)) : cap.w;
   const h = isExp ? Math.max(MIN_PANEL_H, cfg.panelSize?.h ?? PANEL_H) : cap.h;
+  const autoHide = Boolean(cfg.autoHideTop);
+  const prefDisp = findDisplayById(forceDisplayId ?? cfg.preferredDisplayId);
   if (cfg.dynamicIsland) {
-    const disp = refX !== undefined && refY !== undefined
-      ? screen.getDisplayNearestPoint({ x: Math.round(refX + w / 2), y: Math.round(refY + 40) })
-      : screen.getPrimaryDisplay();
+    const disp = forceDisplayId !== undefined && prefDisp
+      ? prefDisp
+      : refX !== undefined && refY !== undefined
+        ? screen.getDisplayNearestPoint({ x: Math.round(refX + w / 2), y: Math.round(refY + 40) })
+        : (prefDisp || screen.getPrimaryDisplay());
     const wa = disp.workArea;
-    return { x: Math.round(wa.x + (wa.width - w) / 2), y: isExp ? wa.y - 16 : wa.y, width: w, height: h };
+    return { x: Math.round(wa.x + (wa.width - w) / 2), y: isExp ? wa.y - 10 : wa.y, width: w, height: h };
   }
-  const wa = screen.getPrimaryDisplay().workArea;
-  const saved = cfg.widgetPos && isPointOnAnyDisplay(cfg.widgetPos.x, cfg.widgetPos.y, w, h) ? cfg.widgetPos : null;
-  const baseX = refX ?? saved?.x ?? (wa.x + wa.width - w - 12);
-  const baseY = refY ?? saved?.y ?? (wa.y - 4);
-  const pos = clampToWorkArea(baseX, baseY, w, h, isExp);
+  const saved = forceDisplayId === undefined && cfg.widgetPos && isPointOnAnyDisplay(cfg.widgetPos.x, cfg.widgetPos.y, w, h) ? cfg.widgetPos : null;
+  const disp = forceDisplayId !== undefined && prefDisp
+    ? prefDisp
+    : refX !== undefined && refY !== undefined
+      ? screen.getDisplayNearestPoint({ x: Math.round(refX + w / 2), y: Math.round(refY + h / 2) })
+      : saved
+        ? screen.getDisplayNearestPoint({ x: Math.round(saved.x + w / 2), y: Math.round(saved.y + h / 2) })
+        : (prefDisp || screen.getPrimaryDisplay());
+  const wa = disp.workArea;
+  const baseX = forceDisplayId !== undefined ? (wa.x + wa.width - w - 12) : (refX ?? saved?.x ?? (wa.x + wa.width - w - 12));
+  const baseY = forceDisplayId !== undefined ? wa.y : (refY ?? saved?.y ?? wa.y);
+  const pos = clampToDisplay(disp, baseX, baseY, w, h, isExp, autoHide);
   return { x: pos.x, y: pos.y, width: w, height: h };
+}
+
+function setWindowIgnoreMouse(ignore: boolean) {
+  if (!win || win.isDestroyed()) return;
+  const cfg = engine?.getConfig();
+  const effective = Boolean(cfg?.clickThrough && !expanded) ? true : ignore;
+  if (lastIgnoreMouse === effective) return;
+  lastIgnoreMouse = effective;
+  if (effective) win.setIgnoreMouseEvents(true, { forward: true });
+  else win.setIgnoreMouseEvents(false);
 }
 
 function shouldBeOnTop(cfg: MonitorConfig): boolean {
   return expanded ? Boolean(cfg.panelAlwaysOnTop) : (cfg.capsuleAlwaysOnTop ?? true);
 }
 
+function moveWindowToDisplay(displayId: number | null) {
+  engine.updateConfig({ preferredDisplayId: displayId });
+  if (win && !win.isDestroyed()) {
+    const cfg = engine.getConfig();
+    const b = targetBounds(cfg, expanded, undefined, undefined, displayId);
+    win.setBounds(b, false);
+    if (!cfg.dynamicIsland) engine.updateConfig({ widgetPos: { x: b.x, y: b.y } });
+  }
+  refreshTrayMenu();
+}
+
 function applyWindowFlags(cfg: MonitorConfig) {
   if (!win || win.isDestroyed()) return;
   win.setAlwaysOnTop(shouldBeOnTop(cfg), 'floating');
-  if (cfg.clickThrough && !expanded) {
-    win.setIgnoreMouseEvents(true, { forward: true });
-  } else {
-    win.setIgnoreMouseEvents(false);
-  }
+  lastIgnoreMouse = null;
+  setWindowIgnoreMouse(Boolean(cfg.clickThrough && !expanded) || !expanded);
 }
 
 function setExpandedState(next: boolean) {
@@ -154,7 +217,7 @@ function createWindow() {
   win.setMenu(null);
   win.once('ready-to-show', () => {
     if (!win || win.isDestroyed()) return;
-    if (cfg.clickThrough) win.setIgnoreMouseEvents(true, { forward: true });
+    setWindowIgnoreMouse(true);
     win.showInactive();
   });
   win.loadFile(path.resolve(__dirname, '../ui/index.html'));
@@ -176,6 +239,26 @@ function refreshTrayMenu() {
       }
       refreshTrayMenu();
     }},
+    { label: '贴顶自动收起（悬停顶边弹出）', type: 'checkbox', checked: Boolean(cfg.autoHideTop), click: () => {
+      engine.updateConfig({ autoHideTop: !cfg.autoHideTop });
+      if (win && !win.isDestroyed()) {
+        const [cx, cy] = win.getPosition();
+        win.setBounds(targetBounds(engine.getConfig(), expanded, cx, cy), false);
+      }
+      refreshTrayMenu();
+    }},
+    {
+      label: '所在屏幕',
+      submenu: [
+        { label: '自动跟随当前屏', type: 'radio', checked: cfg.preferredDisplayId == null, click: () => moveWindowToDisplay(null) },
+        ...listDisplayOptions().map(d => ({
+          label: d.label,
+          type: 'radio' as const,
+          checked: cfg.preferredDisplayId === d.id,
+          click: () => moveWindowToDisplay(d.id)
+        }))
+      ]
+    },
     { label: '缩小时始终置顶（小胶囊）', type: 'checkbox', checked: cfg.capsuleAlwaysOnTop ?? true, click: () => {
       engine.updateConfig({ capsuleAlwaysOnTop: !(cfg.capsuleAlwaysOnTop ?? true) });
       applyWindowFlags(engine.getConfig());
@@ -268,9 +351,9 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
       const [cx, cy] = win.getPosition();
       win.setBounds(targetBounds(cfg, expanded, cx, cy), false);
     };
-    screen.on('display-metrics-changed', keepWindowOnScreen);
-    screen.on('display-removed', keepWindowOnScreen);
-    screen.on('display-added', keepWindowOnScreen);
+    screen.on('display-metrics-changed', () => { keepWindowOnScreen(); refreshTrayMenu(); });
+    screen.on('display-removed', () => { keepWindowOnScreen(); refreshTrayMenu(); });
+    screen.on('display-added', () => { keepWindowOnScreen(); refreshTrayMenu(); });
 
     engine.onSnapshot(snap => {
       const nextBadges = countVisibleCapsuleBadges(engine.getConfig(), snap);
@@ -315,12 +398,13 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         applyWindowFlags(engine.getConfig());
         refreshTrayMenu();
       }
-      if (patch.dynamicIsland !== undefined || patch.capsuleScale !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
+      if (patch.dynamicIsland !== undefined || patch.autoHideTop !== undefined || patch.preferredDisplayId !== undefined || patch.capsuleScale !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
         if (typeof patch.capsuleScale === 'number') liveCapsuleScale = patch.capsuleScale;
         liveQuotaBadgeCount = countVisibleCapsuleBadges(engine.getConfig(), snap);
         if (win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
-          win.setBounds(targetBounds(engine.getConfig(), expanded, cx, cy), false);
+          const forceDisp = patch.preferredDisplayId !== undefined ? patch.preferredDisplayId : undefined;
+          win.setBounds(targetBounds(engine.getConfig(), expanded, forceDisp !== undefined ? undefined : cx, forceDisp !== undefined ? undefined : cy, forceDisp), false);
         }
         refreshTrayMenu();
       }
@@ -355,15 +439,65 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.handle('quota:manual-refresh', (_e, email: string) => engine.manualRefreshQuotaAccount(email));
     ipcMain.handle('app:open-recharge', () => openRechargePage());
     ipcMain.handle('app:boost-startup', () => launchUacTopPriorityBoost());
+    ipcMain.handle('app:list-displays', () => listDisplayOptions());
+    ipcMain.handle('window:move-to-display', (_e, displayId: number | null) => moveWindowToDisplay(displayId));
     ipcMain.handle('window:set-expanded', (_e, next: boolean) => setExpandedState(next));
+    ipcMain.on('window:set-ignore-mouse', (_e, ignore: boolean) => setWindowIgnoreMouse(Boolean(ignore)));
+    ipcMain.on('window:drag-begin', () => {
+      if (!win || win.isDestroyed()) return;
+      const pt = screen.getCursorScreenPoint();
+      const b = win.getBounds();
+      const d = screen.getDisplayNearestPoint(pt);
+      dragAnchor = { cx: pt.x, cy: pt.y, wx: b.x, wy: b.y, w: b.width, h: b.height, dispId: d.id };
+    });
+    ipcMain.on('window:drag-move', () => {
+      if (!win || win.isDestroyed() || !dragAnchor) return;
+      const cfg = engine.getConfig();
+      const pt = screen.getCursorScreenPoint();
+      const disp = screen.getDisplayNearestPoint(pt);
+      if (cfg.dynamicIsland) {
+        if (disp.id !== dragAnchor.dispId) {
+          dragAnchor.dispId = disp.id;
+          const b = targetBounds(cfg, expanded, undefined, undefined, disp.id);
+          win.setBounds(b, false);
+        }
+        return;
+      }
+      const rawX = dragAnchor.wx + (pt.x - dragAnchor.cx);
+      const rawY = cfg.autoHideTop && !expanded ? disp.workArea.y : dragAnchor.wy + (pt.y - dragAnchor.cy);
+      const pos = clampAcrossDisplays(rawX, rawY, dragAnchor.w, dragAnchor.h, pt);
+      win.setBounds({ x: pos.x, y: pos.y, width: dragAnchor.w, height: dragAnchor.h }, false);
+    });
+    ipcMain.on('window:drag-end', () => {
+      if (!win || win.isDestroyed() || !dragAnchor) return;
+      const cfg = engine.getConfig();
+      const pt = screen.getCursorScreenPoint();
+      const disp = screen.getDisplayNearestPoint(pt);
+      const b = win.getBounds();
+      dragAnchor = null;
+      if (cfg.dynamicIsland) {
+        const nb = targetBounds(cfg, expanded, undefined, undefined, disp.id);
+        win.setBounds(nb, false);
+        engine.updateConfig({ preferredDisplayId: disp.id });
+        refreshTrayMenu();
+        return;
+      }
+      const pos = clampToDisplay(disp, b.x, b.y, b.width, b.height, expanded, Boolean(cfg.autoHideTop));
+      win.setBounds({ x: pos.x, y: pos.y, width: b.width, height: b.height }, false);
+      engine.updateConfig({ widgetPos: pos, preferredDisplayId: disp.id });
+      refreshTrayMenu();
+    });
     ipcMain.on('window:move-by', (_e, dx: number, dy: number) => {
       if (!win || win.isDestroyed() || engine.getConfig().dynamicIsland) return;
-      const [x, y] = win.getPosition();
-      const [w, h] = win.getSize();
-      const pos = clampToWorkArea(x + dx, y + dy, w, h, expanded);
-      win.setPosition(pos.x, pos.y);
+      const b = win.getBounds();
+      const pt = screen.getCursorScreenPoint();
+      const pos = clampAcrossDisplays(b.x + dx, b.y + dy, b.width, b.height, pt);
+      win.setBounds({ x: pos.x, y: pos.y, width: b.width, height: b.height }, false);
       if (savePosTimer) clearTimeout(savePosTimer);
-      savePosTimer = setTimeout(() => engine.updateConfig({ widgetPos: pos }), 350);
+      savePosTimer = setTimeout(() => {
+        const d = screen.getDisplayNearestPoint({ x: pos.x + Math.round(b.width / 2), y: pos.y + Math.round(b.height / 2) });
+        engine.updateConfig({ widgetPos: pos, preferredDisplayId: d.id });
+      }, 350);
     });
     ipcMain.on('window:resize-capsule', (_e, edge: string, dx: number, dy: number) => {
       if (!win || win.isDestroyed() || expanded) return;
@@ -384,7 +518,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         ? targetBounds(nextCfg, false, b.x, b.y)
         : (() => {
             const nx = edge.includes('w') ? b.x + (b.width - sz.w) : b.x;
-            const pos = clampToWorkArea(nx, b.y, sz.w, sz.h, false);
+            const pos = clampToWorkArea(nx, b.y, sz.w, sz.h, false, Boolean(cfg.autoHideTop));
             return { x: pos.x, y: pos.y, width: sz.w, height: sz.h };
           })();
       win.setBounds(nextBounds, false);

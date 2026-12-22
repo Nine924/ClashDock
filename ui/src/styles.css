@@ -201,11 +201,28 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 99px; }
 
 .capsule-wrap {
-  width: 100%; height: 100%; padding: 10px 22px 22px 22px;
+  position: relative; width: 100%; height: 100%; padding: 6px 10px 12px 10px;
   display: flex; align-items: flex-start; justify-content: center;
   background: transparent;
 }
-.capsule-wrap.island { padding: 5px 22px 22px 22px; }
+.capsule-wrap.island { padding: 4px 10px 12px 10px; }
+.capsule-wrap.autohide { padding: 0 10px 12px 10px; }
+.capsule.tucked {
+  transform: translateY(calc(-100% - 10px)) scale(0.94);
+  opacity: 0; pointer-events: none;
+}
+.peek-strip {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 118px; height: 6px; padding-top: 0; z-index: 30;
+  display: flex; align-items: flex-start; justify-content: center; cursor: pointer;
+}
+.peek-bar {
+  width: 104px; height: 5px; border-radius: 0 0 6px 6px;
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.92), rgba(56, 189, 248, 0.94), rgba(129, 140, 248, 0.88));
+  box-shadow: 0 1px 10px rgba(56, 189, 248, 0.55), 0 0 2px rgba(255, 255, 255, 0.7);
+  transition: width 0.22s var(--spring), height 0.22s var(--spring), opacity 0.22s ease;
+}
+.peek-strip:hover .peek-bar { width: 136px; height: 6px; }
 .capsule {
   position: relative; width: 512px; height: 48px; flex: 0 0 auto;
   display: flex; align-items: center; gap: 9px;
@@ -307,7 +324,7 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 .cap-btn:hover { background: rgba(255, 255, 255, 0.20); border-color: var(--glass-border); transform: scale(1.12); }
 .cap-btn:active { transform: scale(0.88); }
 
-.panel-wrap { width: 100%; height: 100%; padding: 24px; background: transparent; }
+.panel-wrap { width: 100%; height: 100%; padding: 14px; background: transparent; }
 .panel {
   position: relative; width: 100%; height: 100%; display: flex; flex-direction: column;
   border-radius: 26px; overflow: hidden;
