@@ -1,4 +1,15 @@
-import type { AiProvider, MonitorConfig } from './types';
+import type { AiProvider, CapsuleItemsConfig, MonitorConfig } from './types';
+
+export const DEFAULT_CAPSULE_ITEMS: CapsuleItemsConfig = {
+  proxyDot: true,
+  balance: true,
+  todayCost: true,
+  speed: true,
+  region: true,
+  price: true,
+  delay: true,
+  syncBtn: true
+};
 
 export const DAEMON_PORT = 17890;
 export const DAEMON_URL = `http://127.0.0.1:${DAEMON_PORT}`;
@@ -45,6 +56,7 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   autoHideTop: false,
   preferredDisplayId: null,
   capsuleScale: 1,
+  capsuleItems: { ...DEFAULT_CAPSULE_ITEMS },
   showCapsuleQuotaBadge: true,
   quotaVisibleProviders: {},
   quotaCapsuleProviders: {},
@@ -66,6 +78,30 @@ export function isQuotaCapsuleProviderVisible(cfg: MonitorConfig, p: AiProvider)
 
 export function isQuotaPoolVisible(cfg: MonitorConfig, poolKey: string): boolean {
   return cfg.quotaVisiblePools?.[poolKey] !== false;
+}
+
+export function resolveCapsuleItems(cfg?: Partial<MonitorConfig> | null): CapsuleItemsConfig {
+  return { ...DEFAULT_CAPSULE_ITEMS, ...(cfg?.capsuleItems || {}) };
+}
+
+export function estimateCapsuleBaseW(cfg: MonitorConfig, visibleQuotaBadges: number): number {
+  const it = resolveCapsuleItems(cfg);
+  const qCount = (cfg.showCapsuleQuotaBadge ?? true) ? Math.max(0, Math.min(2, visibleQuotaBadges)) : 0;
+  const hasLeft = it.proxyDot || it.balance || cfg.theme === 'asuka';
+  const hasRight = it.todayCost || it.speed || it.region || it.price || it.delay || qCount > 0;
+  let w = 56;
+  if (it.proxyDot) w += 20;
+  if (cfg.theme === 'asuka') w += 24;
+  if (it.balance) w += 70;
+  if (hasLeft && hasRight) w += 12;
+  if (it.todayCost) w += 66;
+  if (it.speed) w += 66;
+  if (it.region) w += 66;
+  if (it.price) w += 68;
+  if (it.delay) w += 54;
+  if (qCount > 0) w += qCount * 68;
+  if (it.syncBtn) w += 34;
+  return Math.max(82, w);
 }
 
 export function sanitizeConfig(cfg: MonitorConfig): MonitorConfig {

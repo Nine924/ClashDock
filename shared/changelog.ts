@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.3.4';
+export const APP_VERSION = '2.3.5';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,18 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.3.5',
+    date: '2026-12-22',
+    headline: '小胶囊逐项自由定制 & 弹窗防重复触发',
+    summary: '只留下你真正想看的数据，胶囊宽度自动紧贴内容伸缩。',
+    url: `${RELEASES_URL}/tag/v2.3.5`,
+    items: [
+      { tag: 'feat', title: '小胶囊显示项独立开关', desc: '可在「设置 → 小胶囊显示项」自由开关代理灯、余额、今日花费、网速、地区、单价、延迟、同步键与 AI 额度环。' },
+      { tag: 'perf', title: '胶囊宽度像素级自适应', desc: '关闭不需要的字段后，小胶囊与透明窗口会同步自动收窄，保持零多余留白与精准穿透。' },
+      { tag: 'fix', title: '修复展开面板重复弹出更新公告', desc: '修正首开信号未消费的问题，确保每个新版本仅首次打开自动弹出一次。' }
+    ]
+  },
   {
     version: '2.3.4',
     date: '2026-12-22',

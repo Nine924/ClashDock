@@ -48,6 +48,7 @@ export interface DesktopBridge {
   moveToDisplay: (displayId: number | null) => Promise<void>;
   resizeEdge: (edge: string, dx: number, dy: number) => void;
   resizeCapsule: (edge: string, dx: number, dy: number) => void;
+  reportCapsuleWidth: (baseW: number) => void;
   onCapsuleScale: (cb: (scale: number) => void) => () => void;
   hideWidget: () => void;
   quitApp: () => void;
@@ -116,6 +117,7 @@ const bridge: DesktopBridge = {
   moveToDisplay: (displayId) => ipcRenderer.invoke('window:move-to-display', displayId),
   resizeEdge: (edge, dx, dy) => ipcRenderer.send('window:resize-edge', edge, dx, dy),
   resizeCapsule: (edge, dx, dy) => ipcRenderer.send('window:resize-capsule', edge, dx, dy),
+  reportCapsuleWidth: (baseW) => ipcRenderer.send('window:capsule-width', baseW),
   onCapsuleScale: (cb) => {
     const h = (_e: unknown, s: number) => cb(s);
     ipcRenderer.on('capsule:scale', h);

@@ -59,7 +59,8 @@ interface Props {
   onManualRefreshQuotaAccount: (email: string) => Promise<void>;
   onOpenRecharge: () => void;
   updateInfo?: UpdateInfo;
-  changelogOpenSeq?: number;
+  openChangelogReq?: boolean;
+  onConsumeChangelogReq?: () => void;
   onCheckUpdates?: () => Promise<void>;
   onOpenUrl?: (url: string) => void;
   onCollapse?: () => void;
@@ -71,28 +72,22 @@ interface Props {
 }
 
 export function Dashboard(props: Props) {
-  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, updateInfo, changelogOpenSeq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
+  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota'>(initialView || 'vpn');
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
   const [showChangelog, setShowChangelog] = useState(false);
   const [firstOpenLog, setFirstOpenLog] = useState(false);
-  const autoShownRef = useRef(false);
   const effectiveUpdate = updateInfo || createDefaultUpdateInfo();
   const hasUnseenLog = snap.config.lastSeenVersion !== APP_VERSION;
   useEffect(() => { if (initialView) setView(initialView); }, [initialView]);
   useEffect(() => {
-    if (mode === 'desktop' && !autoShownRef.current && hasUnseenLog) {
-      autoShownRef.current = true;
-      setFirstOpenLog(true);
-      setShowChangelog(true);
-    }
-  }, [mode, hasUnseenLog]);
-  useEffect(() => {
-    if (changelogOpenSeq && changelogOpenSeq > 0) {
+    if (openChangelogReq) {
       setFirstOpenLog(hasUnseenLog);
       setShowChangelog(true);
+      onConsumeChangelogReq?.();
+      if (hasUnseenLog) void onUpdateConfig({ lastSeenVersion: APP_VERSION });
     }
-  }, [changelogOpenSeq]);
+  }, [openChangelogReq]);
   const closeChangelog = () => {
     setShowChangelog(false);
     setFirstOpenLog(false);

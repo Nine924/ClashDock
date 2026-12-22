@@ -224,7 +224,7 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 }
 .peek-strip:hover .peek-bar { width: 136px; height: 6px; }
 .capsule {
-  position: relative; width: 512px; height: 48px; flex: 0 0 auto;
+  position: relative; width: max-content; min-width: 78px; height: 48px; flex: 0 0 auto;
   display: flex; align-items: center; gap: 9px;
   padding: 0 10px 0 14px; border-radius: 999px;
   background: var(--glass-surface), var(--glass-base);
@@ -316,7 +316,7 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 }
 .cap-price.high { background: rgba(251, 191, 36, 0.22); color: var(--amber); border-color: rgba(251, 191, 36, 0.50); }
 .cap-btn {
-  position: relative; z-index: 1; margin-left: auto; width: 26px; height: 26px; border-radius: 999px;
+  position: relative; z-index: 1; margin-left: 0; width: 26px; height: 26px; flex: 0 0 26px; border-radius: 999px;
   border: 1px solid transparent; background: rgba(255, 255, 255, 0.08); color: var(--text-1);
   display: grid; place-items: center; cursor: pointer;
   transition: transform 0.32s var(--spring), background 0.18s ease, border-color 0.18s ease;
@@ -526,8 +526,9 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
   border-bottom-right-radius: 3px; opacity: 0.55; pointer-events: none;
 }
 
-.capsule.with-quota { width: 576px; }
-.capsule.with-quota-2 { width: 656px; }
+.cap-toggle-box { padding: 7px 0 5px; display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--glass-border-soft); border-bottom: 1px dashed var(--glass-border-soft); margin: 2px 0; }
+.cap-toggle-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-1); }
+.cap-toggle-grid { display: flex; flex-wrap: wrap; gap: 5px; }
 .cap-quota-pill {
   position: relative; z-index: 1; height: 28px; padding: 0 7px 0 3px; flex: 0 0 auto;
   border-radius: 999px; display: inline-flex; align-items: center; gap: 3.5px; cursor: pointer;

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import { isQuotaCapsuleProviderVisible } from '@shared/defaults';
+import { isQuotaCapsuleProviderVisible, resolveCapsuleItems } from '@shared/defaults';
 import type { MonitorSnapshot } from '@shared/types';
 import { parseNodeRegion } from '@shared/region';
 import { fmtCny, fmtSpeed } from '../format';
@@ -27,6 +27,7 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
   const [flash, setFlash] = useState(false);
   const [tucked, setTucked] = useState(false);
   const tuckTimer = useRef<number | null>(null);
+  const capRef = useRef<HTMLDivElement | null>(null);
   const lastSyncRef = useRef<number | null>(snap.officialSyncedAt);
   const dragRef = useRef<{ active: boolean; moved: boolean; lx: number; ly: number }>({
     active: false, moved: false, lx: 0, ly: 0
@@ -53,6 +54,20 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
   const island = Boolean(snap.config.dynamicIsland);
   const autoHide = Boolean(snap.config.autoHideTop);
   const capScale = Math.max(0.55, Math.min(1.35, scale || 1));
+  const items = resolveCapsuleItems(snap.config);
+
+  useEffect(() => {
+    const el = capRef.current;
+    if (!el) return;
+    const report = () => {
+      const w = Math.ceil(el.offsetWidth);
+      if (w > 40) window.vpnBridge?.reportCapsuleWidth?.(w);
+    };
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const cancelTuck = () => {
     if (tuckTimer.current !== null) { window.clearTimeout(tuckTimer.current); tuckTimer.current = null; }
@@ -137,6 +152,9 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
     e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
   };
 
+  const hasLeft = items.proxyDot || items.balance || theme === 'asuka';
+  const hasRight = items.todayCost || items.speed || items.region || items.price || items.delay || quotaBadges.length > 0;
+
   return (
     <div className={`capsule-wrap ${island ? 'island' : ''} ${autoHide ? 'autohide' : ''}`}>
       {autoHide && tucked && (
@@ -145,7 +163,8 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
         </div>
       )}
       <div
-        className={`capsule ${level} ${island ? 'island' : ''} ${autoHide && tucked ? 'tucked' : ''} ${quotaBadges.length >= 2 ? 'with-quota-2' : quotaBadges.length === 1 ? 'with-quota' : ''}`}
+        ref={capRef}
+        className={`capsule ${level} ${island ? 'island' : ''} ${autoHide && tucked ? 'tucked' : ''}`}
         style={{ zoom: capScale } as React.CSSProperties}
         onMouseEnter={reveal}
         onMouseLeave={() => scheduleTuck(700)}
@@ -159,48 +178,57 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
           <div key={edge} className={`cap-rz cap-rz-${edge}`} onPointerDown={onRzDown(edge)} onPointerMove={onRzMove} onPointerUp={onRzUp} />
         ))}
         {flash && <div className="liquid-sweep" />}
-        <button
-          onClick={e => { e.stopPropagation(); onToggleProxy(); }}
-          title={snap.systemProxyEnabled ? '梯子已开启（点击一键关闭系统代理）' : '梯子已关闭（点击一键开启系统代理）'}
-          style={{ border: 'none', background: 'transparent', padding: 4, margin: -4, cursor: 'pointer', display: 'grid', placeItems: 'center', zIndex: 2 }}
-        >
-          <div className={`beacon ${level} ${speed > 200 * 1024 ? 'fast' : ''}`}>
-            <div className="beacon-ring" />
-            <div className="beacon-dot" />
-          </div>
-        </button>
+        {items.proxyDot && (
+          <button
+            onClick={e => { e.stopPropagation(); onToggleProxy(); }}
+            title={snap.systemProxyEnabled ? '梯子已开启（点击一键关闭系统代理）' : '梯子已关闭（点击一键开启系统代理）'}
+            style={{ border: 'none', background: 'transparent', padding: 4, margin: -4, cursor: 'pointer', display: 'grid', placeItems: 'center', zIndex: 2 }}
+          >
+            <div className={`beacon ${level} ${speed > 200 * 1024 ? 'fast' : ''}`}>
+              <div className="beacon-ring" />
+              <div className="beacon-dot" />
+            </div>
+          </button>
+        )}
         {theme === 'asuka' && (
           <svg className="asuka-clips" width="18" height="10" viewBox="0 0 22 12" aria-hidden="true">
             <path d="M1 10 L4 2 L9 2 L10 10 Z" fill="#ef4444" stroke="#fff7ed" strokeWidth="1.1" />
             <path d="M12 10 L13 2 L18 2 L21 10 Z" fill="#ef4444" stroke="#fff7ed" strokeWidth="1.1" />
           </svg>
         )}
-        <span className={`cap-bal tabular ${flash ? 'calib-flash' : ''}`}>{fmtCny(bal, 2)}</span>
-        <span className="cap-sep" />
+        {items.balance && <span className={`cap-bal tabular ${flash ? 'calib-flash' : ''}`}>{fmtCny(bal, 2)}</span>}
+        {hasLeft && hasRight && <span className="cap-sep" />}
+        {hasRight && (
         <div className="cap-meta tabular">
-          <span className="cap-today" title="今日代理花费">今 {fmtCny(snap.todayCostCny, 2)}</span>
-          <span className="cap-speed" title="实时代理网速（已剔除直连）">↓{fmtSpeed(snap.proxyDownBps)}</span>
-          <span
-            className="cap-region"
-            title={`当前节点：${snap.currentNode || '未选择'}${snap.currentExitIp ? ` · ${snap.currentExitIp}` : ''}${typeof snap.currentPurityScore === 'number' ? ` · 纯净度 ${snap.currentPurityScore}` : ''}`}
-          >
-            {region.flag} {region.label}
-          </span>
-          <span className={`cap-price ${snap.isHighPriceNode ? 'high' : ''}`} title={snap.currentNode || '当前节点'}>
-            ¥{snap.currentPricePerGb.toFixed(2)}/G
-          </span>
-          <button
-            onClick={e => { e.stopPropagation(); onPingCurrent(); }}
-            title={`当前节点延迟：${snap.currentNodeDelayMs === -1 ? '超时（可能断联）' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '检测中'} · 点击立即重测`}
-            className="mini-pill tabular"
-            style={{
-              padding: '2px 6px', fontSize: 10.5,
-              color: snap.currentNodeDelayMs === -1 ? 'var(--rose)' : !snap.currentNodeDelayMs ? 'var(--text-3)' : snap.currentNodeDelayMs < 150 ? 'var(--emerald)' : snap.currentNodeDelayMs < 350 ? 'var(--amber)' : 'var(--rose)',
-              borderColor: snap.currentNodeDelayMs === -1 ? 'rgba(251,113,133,0.5)' : undefined
-            }}
-          >
-            {snap.currentNodeDelayMs === -1 ? '超时' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '--'}
-          </button>
+          {items.todayCost && <span className="cap-today" title="今日代理花费">今 {fmtCny(snap.todayCostCny, 2)}</span>}
+          {items.speed && <span className="cap-speed" title="实时代理网速（已剔除直连）">↓{fmtSpeed(snap.proxyDownBps)}</span>}
+          {items.region && (
+            <span
+              className="cap-region"
+              title={`当前节点：${snap.currentNode || '未选择'}${snap.currentExitIp ? ` · ${snap.currentExitIp}` : ''}${typeof snap.currentPurityScore === 'number' ? ` · 纯净度 ${snap.currentPurityScore}` : ''}`}
+            >
+              {region.flag} {region.label}
+            </span>
+          )}
+          {items.price && (
+            <span className={`cap-price ${snap.isHighPriceNode ? 'high' : ''}`} title={snap.currentNode || '当前节点'}>
+              ¥{snap.currentPricePerGb.toFixed(2)}/G
+            </span>
+          )}
+          {items.delay && (
+            <button
+              onClick={e => { e.stopPropagation(); onPingCurrent(); }}
+              title={`当前节点延迟：${snap.currentNodeDelayMs === -1 ? '超时（可能断联）' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '检测中'} · 点击立即重测`}
+              className="mini-pill tabular"
+              style={{
+                padding: '2px 6px', fontSize: 10.5,
+                color: snap.currentNodeDelayMs === -1 ? 'var(--rose)' : !snap.currentNodeDelayMs ? 'var(--text-3)' : snap.currentNodeDelayMs < 150 ? 'var(--emerald)' : snap.currentNodeDelayMs < 350 ? 'var(--amber)' : 'var(--rose)',
+                borderColor: snap.currentNodeDelayMs === -1 ? 'rgba(251,113,133,0.5)' : undefined
+              }}
+            >
+              {snap.currentNodeDelayMs === -1 ? '超时' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '--'}
+            </button>
+          )}
           {quotaBadges.map(b => {
             const p = b.pct !== null ? Math.max(0, Math.min(100, b.pct)) : 0;
             const rounded = b.pct !== null ? Math.round(b.pct) : null;
@@ -228,9 +256,12 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
             );
           })}
         </div>
-        <button className="cap-btn" onClick={onSync} title="同步官方余额">
-          <RefreshCw size={12} className={snap.syncing ? 'spin' : ''} />
-        </button>
+        )}
+        {items.syncBtn && (
+          <button className="cap-btn" onClick={onSync} title="同步官方余额">
+            <RefreshCw size={12} className={snap.syncing ? 'spin' : ''} />
+          </button>
+        )}
         <button className="cap-btn" onClick={onExpand} title={updateBadgeTitle || '展开监控面板'} style={{ marginLeft: 0 }}>
           <ChevronDown size={14} />
           {hasUpdateBadge && <span className="cap-btn-dot" />}

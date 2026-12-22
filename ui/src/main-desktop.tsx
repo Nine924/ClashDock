@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
 import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
@@ -55,6 +55,7 @@ declare global {
       moveToDisplay: (displayId: number | null) => Promise<void>;
       resizeEdge: (edge: string, dx: number, dy: number) => void;
       resizeCapsule: (edge: string, dx: number, dy: number) => void;
+      reportCapsuleWidth: (baseW: number) => void;
       onCapsuleScale: (cb: (scale: number) => void) => () => void;
     };
   }
@@ -66,7 +67,8 @@ function DesktopApp() {
   const [initialView, setInitialView] = useState<'vpn' | 'quota'>('vpn');
   const [liveScale, setLiveScale] = useState<number | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo>(() => createDefaultUpdateInfo());
-  const [changelogSeq, setChangelogSeq] = useState(0);
+  const [openChangelogReq, setOpenChangelogReq] = useState(false);
+  const autoShownVerRef = useRef<string | null>(null);
 
   useEffect(() => {
     const bridge = window.vpnBridge;
@@ -76,7 +78,11 @@ function DesktopApp() {
     const offSnap = bridge.onSnapshot(s => { setSnap(s); setLiveScale(null); });
     const offScale = bridge.onCapsuleScale(setLiveScale);
     const offUpd = bridge.onUpdateInfo?.(setUpdateInfo) || (() => {});
-    const offLog = bridge.onOpenChangelog?.(() => { setExpanded(true); setChangelogSeq(n => n + 1); }) || (() => {});
+    const offLog = bridge.onOpenChangelog?.(() => {
+      autoShownVerRef.current = APP_VERSION;
+      setExpanded(true);
+      setOpenChangelogReq(true);
+    }) || (() => {});
     const offExp = bridge.onExpandedChange?.(setExpanded) || (() => {});
     let dragging = false;
     let lastPass: boolean | null = null;
@@ -125,6 +131,10 @@ function DesktopApp() {
   if (!snap) return null;
 
   const toggleExpand = async (next: boolean) => {
+    if (next && snap.config.lastSeenVersion !== APP_VERSION && autoShownVerRef.current !== APP_VERSION) {
+      autoShownVerRef.current = APP_VERSION;
+      setOpenChangelogReq(true);
+    }
     setExpanded(next);
     await window.vpnBridge?.setExpanded(next);
   };
@@ -197,7 +207,11 @@ function DesktopApp() {
       onManualRefreshQuotaAccount={async (email) => { await window.vpnBridge?.manualRefreshQuotaAccount(email); }}
       onOpenRecharge={() => void window.vpnBridge?.openRecharge()}
       updateInfo={updateInfo}
-      changelogOpenSeq={changelogSeq}
+      openChangelogReq={openChangelogReq}
+      onConsumeChangelogReq={() => {
+        setOpenChangelogReq(false);
+        autoShownVerRef.current = APP_VERSION;
+      }}
       onCheckUpdates={async () => {
         const next = await window.vpnBridge?.checkUpdates?.();
         if (next) setUpdateInfo(next);

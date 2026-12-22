@@ -8,7 +8,7 @@ import { startLocalApiServer } from '../core/server';
 import { LedgerStore } from '../core/store';
 import { UpdateService } from '../core/updater';
 import { APP_VERSION } from '../shared/changelog';
-import { isQuotaCapsuleProviderVisible, isQuotaProviderVisible } from '../shared/defaults';
+import { estimateCapsuleBaseW, isQuotaCapsuleProviderVisible, isQuotaProviderVisible } from '../shared/defaults';
 import type { DisplayOption, MonitorConfig, MonitorSnapshot } from '../shared/types';
 
 const CAP_BASE_W = 512;
@@ -32,6 +32,7 @@ let updater: UpdateService;
 let updateTimer: NodeJS.Timeout | null = null;
 let expanded = false;
 let liveCapsuleScale: number | null = null;
+let liveMeasuredBaseW: number | null = null;
 let liveQuotaBadgeCount = 0;
 let savePosTimer: NodeJS.Timeout | null = null;
 let lastIgnoreMouse: boolean | null = null;
@@ -52,8 +53,7 @@ function countVisibleCapsuleBadges(cfg: MonitorConfig, snap?: MonitorSnapshot): 
 }
 
 function capsuleBaseW(cfg: MonitorConfig): number {
-  const n = (cfg.showCapsuleQuotaBadge ?? true) ? Math.min(2, liveQuotaBadgeCount) : 0;
-  return CAP_BASE_W + (n >= 2 ? 144 : n === 1 ? CAP_BADGE_EXTRA_W : 0);
+  return liveMeasuredBaseW ?? estimateCapsuleBaseW(cfg, liveQuotaBadgeCount);
 }
 
 function capsuleWindowSize(cfg: MonitorConfig) {
@@ -399,6 +399,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
       const nextBadges = countVisibleCapsuleBadges(engine.getConfig(), snap);
       if (nextBadges !== liveQuotaBadgeCount) {
         liveQuotaBadgeCount = nextBadges;
+        liveMeasuredBaseW = null;
         if (!expanded && win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
           win.setBounds(targetBounds(engine.getConfig(), false, cx, cy), false);
@@ -438,8 +439,11 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         applyWindowFlags(engine.getConfig());
         refreshTrayMenu();
       }
-      if (patch.dynamicIsland !== undefined || patch.autoHideTop !== undefined || patch.preferredDisplayId !== undefined || patch.capsuleScale !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
+      if (patch.dynamicIsland !== undefined || patch.autoHideTop !== undefined || patch.preferredDisplayId !== undefined || patch.capsuleScale !== undefined || patch.capsuleItems !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
         if (typeof patch.capsuleScale === 'number') liveCapsuleScale = patch.capsuleScale;
+        if (patch.capsuleItems !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
+          liveMeasuredBaseW = null;
+        }
         liveQuotaBadgeCount = countVisibleCapsuleBadges(engine.getConfig(), snap);
         if (win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
@@ -542,12 +546,22 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         engine.updateConfig({ widgetPos: pos, preferredDisplayId: d.id });
       }, 350);
     });
+    ipcMain.on('window:capsule-width', (_e, rawW: number) => {
+      if (!win || win.isDestroyed() || expanded || dragAnchor) return;
+      const w = Math.max(76, Math.min(860, Math.round(Number(rawW) || 0)));
+      if (!w || (liveMeasuredBaseW !== null && Math.abs(liveMeasuredBaseW - w) < 2)) return;
+      liveMeasuredBaseW = w;
+      const cfg = engine.getConfig();
+      const [cx, cy] = win.getPosition();
+      win.setBounds(targetBounds(cfg, false, cx, cy), false);
+    });
     ipcMain.on('window:resize-capsule', (_e, edge: string, dx: number, dy: number) => {
       if (!win || win.isDestroyed() || expanded) return;
       const cfg = engine.getConfig();
       const cur = liveCapsuleScale ?? Math.max(MIN_CAP_SCALE, Math.min(MAX_CAP_SCALE, Number(cfg.capsuleScale) || 1));
       const mul = cfg.dynamicIsland ? 2 : 1;
-      const sx = edge.includes('e') ? (dx * mul) / CAP_BASE_W : edge.includes('w') ? (-dx * mul) / CAP_BASE_W : 0;
+      const baseW = capsuleBaseW(cfg);
+      const sx = edge.includes('e') ? (dx * mul) / baseW : edge.includes('w') ? (-dx * mul) / baseW : 0;
       const sy = edge.includes('s') ? dy / CAP_BASE_H : 0;
       const ds = edge.includes('s') && (edge.includes('e') || edge.includes('w'))
         ? (Math.abs(sx) >= Math.abs(sy) ? sx : sy)

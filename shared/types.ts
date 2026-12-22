@@ -3,6 +3,17 @@ export type ProxyMode = 'rule' | 'global' | 'direct';
 export type CoreMode = 'verge' | 'standalone' | 'offline';
 export type McpThemeMode = 'smart_yield' | 'follow_desktop' | 'host_only';
 
+export interface CapsuleItemsConfig {
+  proxyDot: boolean;
+  balance: boolean;
+  todayCost: boolean;
+  speed: boolean;
+  region: boolean;
+  price: boolean;
+  delay: boolean;
+  syncBtn: boolean;
+}
+
 export interface DisplayOption {
   id: number;
   label: string;
@@ -123,6 +134,7 @@ export interface MonitorConfig {
   autoHideTop: boolean;
   preferredDisplayId: number | null;
   capsuleScale: number;
+  capsuleItems: CapsuleItemsConfig;
   showCapsuleQuotaBadge: boolean;
   quotaVisibleProviders: Partial<Record<AiProvider, boolean>>;
   quotaCapsuleProviders: Partial<Record<AiProvider, boolean>>;

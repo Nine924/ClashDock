@@ -1,7 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { APP_VERSION } from '@shared/changelog';
-import { isQuotaProviderVisible } from '@shared/defaults';
-import type { BillingMode, DisplayOption, MonitorConfig, MonitorSnapshot, UpdateInfo } from '@shared/types';
+import { DEFAULT_CAPSULE_ITEMS, isQuotaCapsuleProviderVisible, isQuotaProviderVisible, resolveCapsuleItems } from '@shared/defaults';
+import type { BillingMode, CapsuleItemsConfig, DisplayOption, MonitorConfig, MonitorSnapshot, UpdateInfo } from '@shared/types';
+
+const CAPSULE_TOGGLE_ITEMS: Array<{ key: keyof CapsuleItemsConfig; label: string }> = [
+  { key: 'proxyDot', label: '代理灯' },
+  { key: 'balance', label: '余额' },
+  { key: 'todayCost', label: '今日花费' },
+  { key: 'speed', label: '实时网速' },
+  { key: 'region', label: '节点地区' },
+  { key: 'price', label: '节点单价' },
+  { key: 'delay', label: '延迟' },
+  { key: 'syncBtn', label: '同步键' }
+];
 
 interface Props {
   snap: MonitorSnapshot;
@@ -179,6 +190,61 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
               onChange={e => void onSave({ capsuleScale: Number(e.target.value) / 100 })}
             />
           </div>
+          {(() => {
+            const capItems = resolveCapsuleItems(config);
+            const aiProvs = snap.aiQuota?.providers || [];
+            const anyOff = CAPSULE_TOGGLE_ITEMS.some(x => !capItems[x.key]) || aiProvs.some(p => !isQuotaCapsuleProviderVisible(config, p.provider));
+            return (
+              <div className="cap-toggle-box">
+                <div className="cap-toggle-head">
+                  <span>小胶囊显示项</span>
+                  {anyOff && (
+                    <button
+                      type="button"
+                      className="mini-pill"
+                      onClick={() => void onSave({
+                        capsuleItems: { ...DEFAULT_CAPSULE_ITEMS },
+                        showCapsuleQuotaBadge: true,
+                        quotaCapsuleProviders: Object.fromEntries(aiProvs.map(p => [p.provider, true]))
+                      })}
+                    >全部显示</button>
+                  )}
+                </div>
+                <div className="cap-toggle-grid">
+                  {CAPSULE_TOGGLE_ITEMS.map(item => {
+                    const on = capItems[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={`mini-pill ${on ? 'on' : ''}`}
+                        onClick={() => void onSave({ capsuleItems: { ...capItems, [item.key]: !on } })}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                  {aiProvs.map(p => {
+                    const on = isQuotaCapsuleProviderVisible(config, p.provider);
+                    return (
+                      <button
+                        key={p.provider}
+                        type="button"
+                        className={`mini-pill ${on ? 'on' : ''}`}
+                        onClick={() => void onSave({
+                          showCapsuleQuotaBadge: true,
+                          ...(on ? {} : { quotaVisibleProviders: { ...(config.quotaVisibleProviders || {}), [p.provider]: true } }),
+                          quotaCapsuleProviders: { ...(config.quotaCapsuleProviders || {}), [p.provider]: !on }
+                        })}
+                      >
+                        {p.shortLabel} 额度
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
           {(snap.aiQuota?.providers?.length || 0) > 0 && (
             <div className="form-row">
               <span>显示的 AI 额度</span>
