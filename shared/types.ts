@@ -131,6 +131,37 @@ export interface MonitorConfig {
   quotaNotifyReset: boolean;
   quotaPrivacyMask: boolean;
   quotaManualRefreshEnabled: boolean;
+  lastSeenVersion: string;
+}
+
+export type ReleaseChangeTag = 'feat' | 'fix' | 'perf' | 'ui';
+
+export interface ReleaseChangeItem {
+  tag: ReleaseChangeTag;
+  title: string;
+  desc: string;
+}
+
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  headline: string;
+  summary?: string;
+  url: string;
+  downloadUrl?: string;
+  isRemoteOnly?: boolean;
+  items: ReleaseChangeItem[];
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  checking: boolean;
+  checkedAt: number | null;
+  error: string | null;
+  releasesUrl: string;
+  releases: ReleaseNote[];
 }
 
 export type AiProvider = 'antigravity' | 'codex';

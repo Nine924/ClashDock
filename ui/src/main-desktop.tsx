@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '@shared/types';
+import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
+import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
 import { Capsule } from './components/Capsule';
 import { Dashboard } from './components/Dashboard';
 import './styles.css';
@@ -37,6 +38,12 @@ declare global {
       unbindManualQuotaCred: (email: string) => Promise<MonitorSnapshot>;
       manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
       openRecharge: () => Promise<void>;
+      openExternalUrl: (url: string) => Promise<void>;
+      getUpdateInfo: () => Promise<UpdateInfo>;
+      checkUpdates: () => Promise<UpdateInfo>;
+      onUpdateInfo: (cb: (info: UpdateInfo) => void) => () => void;
+      onOpenChangelog: (cb: () => void) => () => void;
+      onExpandedChange: (cb: (expanded: boolean) => void) => () => void;
       boostStartup: () => Promise<boolean>;
       setExpanded: (expanded: boolean) => Promise<void>;
       setIgnoreMouse: (ignore: boolean) => void;
@@ -58,13 +65,19 @@ function DesktopApp() {
   const [expanded, setExpanded] = useState(false);
   const [initialView, setInitialView] = useState<'vpn' | 'quota'>('vpn');
   const [liveScale, setLiveScale] = useState<number | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo>(() => createDefaultUpdateInfo());
+  const [changelogSeq, setChangelogSeq] = useState(0);
 
   useEffect(() => {
     const bridge = window.vpnBridge;
     if (!bridge) return;
     void bridge.getSnapshot().then(setSnap);
+    void bridge.getUpdateInfo?.().then(u => { if (u) setUpdateInfo(u); });
     const offSnap = bridge.onSnapshot(s => { setSnap(s); setLiveScale(null); });
     const offScale = bridge.onCapsuleScale(setLiveScale);
+    const offUpd = bridge.onUpdateInfo?.(setUpdateInfo) || (() => {});
+    const offLog = bridge.onOpenChangelog?.(() => { setExpanded(true); setChangelogSeq(n => n + 1); }) || (() => {});
+    const offExp = bridge.onExpandedChange?.(setExpanded) || (() => {});
     let dragging = false;
     let lastPass: boolean | null = null;
     const syncPass = (pass: boolean) => {
@@ -87,7 +100,7 @@ function DesktopApp() {
     document.addEventListener('mouseleave', onLeave);
     window.addEventListener('blur', onLeave);
     return () => {
-      offSnap(); offScale();
+      offSnap(); offScale(); offUpd(); offLog(); offExp();
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointerup', onUp, true);
@@ -116,12 +129,22 @@ function DesktopApp() {
     await window.vpnBridge?.setExpanded(next);
   };
 
+  const hasUnseen = snap.config.lastSeenVersion !== APP_VERSION;
+  const hasUpdateBadge = updateInfo.hasUpdate || hasUnseen;
+  const updateBadgeTitle = updateInfo.hasUpdate
+    ? `发现新版本 v${updateInfo.latestVersion} · 点击展开查看更新公告`
+    : hasUnseen
+      ? `ClashDock v${APP_VERSION} 已更新 · 点击展开查看更新亮点`
+      : '展开监控面板';
+
   if (!expanded) {
     return (
       <Capsule
         snap={snap}
         theme={theme}
         scale={liveScale ?? snap.config.capsuleScale ?? 1}
+        hasUpdateBadge={hasUpdateBadge}
+        updateBadgeTitle={updateBadgeTitle}
         onExpand={() => { setInitialView('vpn'); void toggleExpand(true); }}
         onExpandQuota={() => { setInitialView('quota'); void toggleExpand(true); }}
         onSync={() => void window.vpnBridge?.syncNow()}
@@ -173,6 +196,13 @@ function DesktopApp() {
       onUnbindManualQuotaCred={async (email) => { await window.vpnBridge?.unbindManualQuotaCred(email); }}
       onManualRefreshQuotaAccount={async (email) => { await window.vpnBridge?.manualRefreshQuotaAccount(email); }}
       onOpenRecharge={() => void window.vpnBridge?.openRecharge()}
+      updateInfo={updateInfo}
+      changelogOpenSeq={changelogSeq}
+      onCheckUpdates={async () => {
+        const next = await window.vpnBridge?.checkUpdates?.();
+        if (next) setUpdateInfo(next);
+      }}
+      onOpenUrl={(url) => void window.vpnBridge?.openExternalUrl?.(url)}
       onCollapse={() => void toggleExpand(false)}
       onDrag={(dx, dy) => window.vpnBridge?.startDrag(dx, dy)}
       onDragBegin={() => window.vpnBridge?.dragBegin()}

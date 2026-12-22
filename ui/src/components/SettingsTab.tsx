@@ -1,18 +1,22 @@
 import React, { useEffect, useState } from 'react';
+import { APP_VERSION } from '@shared/changelog';
 import { isQuotaProviderVisible } from '@shared/defaults';
-import type { BillingMode, DisplayOption, MonitorConfig, MonitorSnapshot } from '@shared/types';
+import type { BillingMode, DisplayOption, MonitorConfig, MonitorSnapshot, UpdateInfo } from '@shared/types';
 
 interface Props {
   snap: MonitorSnapshot;
   config: MonitorConfig;
   isDesktop: boolean;
+  updateInfo?: UpdateInfo;
+  onOpenChangelog?: () => void;
+  onCheckUpdates?: () => Promise<void>;
   onSave: (patch: Partial<MonitorConfig>) => Promise<void>;
   onCoreOption: (patch: { allowLan?: boolean; ipv6?: boolean }) => Promise<void>;
   onFlushDns: () => Promise<void>;
   onRestartCore: () => Promise<void>;
 }
 
-export function SettingsTab({ snap, config, isDesktop, onSave, onCoreOption, onFlushDns, onRestartCore }: Props) {
+export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangelog, onCheckUpdates, onSave, onCoreOption, onFlushDns, onRestartCore }: Props) {
   const [mode, setMode] = useState<BillingMode>(config.billingMode);
   const [lowBal, setLowBal] = useState(String(config.lowBalanceCny));
   const [dailyBudget, setDailyBudget] = useState(String(config.dailyBudgetCny));
@@ -240,6 +244,22 @@ export function SettingsTab({ snap, config, isDesktop, onSave, onCoreOption, onF
       <div className="form-row">
         <span>未开 Clash 时独立托管内核</span>
         <button type="button" role="switch" aria-checked={config.autoStartCore ?? true} className={`ios-switch sm ${(config.autoStartCore ?? true) ? 'on' : ''}`} onClick={() => void onSave({ autoStartCore: !(config.autoStartCore ?? true) })}><span className="ios-switch-thumb" /></button>
+      </div>
+      <div className="form-row">
+        <span>
+          版本与更新 <span className="tabular" style={{ color: 'var(--text-3)' }}>v{APP_VERSION}</span>
+          {updateInfo?.hasUpdate && <span style={{ marginLeft: 6, color: 'var(--cyan)', fontWeight: 700 }}>· 有新版 v{updateInfo.latestVersion}</span>}
+        </span>
+        <div style={{ display: 'flex', gap: 5 }}>
+          {onOpenChangelog && (
+            <button type="button" className={`mini-pill ${updateInfo?.hasUpdate ? 'on' : ''}`} onClick={onOpenChangelog}>更新公告</button>
+          )}
+          {onCheckUpdates && (
+            <button type="button" className="mini-pill" disabled={updateInfo?.checking} onClick={() => void onCheckUpdates()}>
+              {updateInfo?.checking ? '检测中…' : '检查更新'}
+            </button>
+          )}
+        </div>
       </div>
       <div style={{ display: 'flex', gap: 6, margin: '4px 0' }}>
         <button className="mini-pill" style={{ flex: 1, justifyContent: 'center', padding: '5px 8px' }} onClick={() => void onFlushDns()}>清空 DNS 缓存</button>

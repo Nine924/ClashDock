@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '../shared/types';
+import type { ConnectionItem, DailyLedgerRow, DayDetailResp, DisplayOption, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '../shared/types';
 
 export interface DesktopBridge {
   getSnapshot: () => Promise<MonitorSnapshot>;
@@ -31,6 +31,12 @@ export interface DesktopBridge {
   unbindManualQuotaCred: (email: string) => Promise<MonitorSnapshot>;
   manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
   openRecharge: () => Promise<void>;
+  openExternalUrl: (url: string) => Promise<void>;
+  getUpdateInfo: () => Promise<UpdateInfo>;
+  checkUpdates: () => Promise<UpdateInfo>;
+  onUpdateInfo: (cb: (info: UpdateInfo) => void) => () => void;
+  onOpenChangelog: (cb: () => void) => () => void;
+  onExpandedChange: (cb: (expanded: boolean) => void) => () => void;
   boostStartup: () => Promise<boolean>;
   setExpanded: (expanded: boolean) => Promise<void>;
   setIgnoreMouse: (ignore: boolean) => void;
@@ -81,6 +87,24 @@ const bridge: DesktopBridge = {
   unbindManualQuotaCred: (email) => ipcRenderer.invoke('quota:unbind-manual', email),
   manualRefreshQuotaAccount: (email) => ipcRenderer.invoke('quota:manual-refresh', email),
   openRecharge: () => ipcRenderer.invoke('app:open-recharge'),
+  openExternalUrl: (url) => ipcRenderer.invoke('app:open-url', url),
+  getUpdateInfo: () => ipcRenderer.invoke('app:update-info'),
+  checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  onUpdateInfo: (cb) => {
+    const h = (_e: unknown, info: UpdateInfo) => cb(info);
+    ipcRenderer.on('app:update-info', h);
+    return () => ipcRenderer.removeListener('app:update-info', h);
+  },
+  onOpenChangelog: (cb) => {
+    const h = () => cb();
+    ipcRenderer.on('app:open-changelog', h);
+    return () => ipcRenderer.removeListener('app:open-changelog', h);
+  },
+  onExpandedChange: (cb) => {
+    const h = (_e: unknown, next: boolean) => cb(next);
+    ipcRenderer.on('window:expanded', h);
+    return () => ipcRenderer.removeListener('window:expanded', h);
+  },
   boostStartup: () => ipcRenderer.invoke('app:boost-startup'),
   setExpanded: (expanded) => ipcRenderer.invoke('window:set-expanded', expanded),
   setIgnoreMouse: (ignore) => ipcRenderer.send('window:set-ignore-mouse', ignore),

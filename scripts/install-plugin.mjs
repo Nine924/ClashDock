@@ -11,9 +11,10 @@ fs.copyFileSync(
   path.join(pluginDir, 'assets', 'logo.png')
 );
 
+const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
 const pluginJson = {
   name: 'vpn-billing-monitor',
-  version: '2.3.3',
+  version: pkg.version || '2.3.4',
   description: 'ClashDock · 实时监控代理流量、按量计费余额与 AI 编程额度（含右侧边栏实时面板、左侧栏仪表盘与对话查询）',
   logo: 'assets/logo.png'
 };

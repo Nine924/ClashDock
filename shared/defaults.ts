@@ -52,7 +52,8 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   quotaLowThresholdPct: 20,
   quotaNotifyReset: true,
   quotaPrivacyMask: false,
-  quotaManualRefreshEnabled: false
+  quotaManualRefreshEnabled: false,
+  lastSeenVersion: ''
 };
 
 export function isQuotaProviderVisible(cfg: MonitorConfig, p: AiProvider): boolean {

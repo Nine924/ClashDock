@@ -1,0 +1,93 @@
+import type { ReleaseNote, UpdateInfo } from './types';
+
+export const APP_VERSION = '2.3.4';
+export const GITHUB_REPO = 'Nine924/ClashDock';
+export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
+export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
+
+export function normalizeVersion(v: string): string {
+  return String(v || '').trim().replace(/^v/i, '').split('-')[0];
+}
+
+export function compareVersions(a: string, b: string): number {
+  const pa = normalizeVersion(a).split('.').map(n => parseInt(n, 10) || 0);
+  const pb = normalizeVersion(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.3.4',
+    date: '2026-12-22',
+    headline: '更新公告中心 & 自动检测新版',
+    summary: '随时了解每一次进化，朋友升级新版本不再迷路。',
+    url: `${RELEASES_URL}/tag/v2.3.4`,
+    items: [
+      { tag: 'ui', title: '液态玻璃「更新公告」卡片', desc: '升级后首次打开优雅展示本次更新亮点，支持在顶栏与设置页随时回看历代版本。' },
+      { tag: 'feat', title: 'GitHub 新版本静默检测', desc: '后台自动比对最新版本，发现更新时顶部出现轻盈徽标提醒，并可一键跳转下载。' },
+      { tag: 'ui', title: '全主题视觉自适应', desc: '完整适配深空琉璃、冰晶浅色与明日香 EVA-02 主题，兼容液态玻璃与经典毛玻璃。' }
+    ]
+  },
+  {
+    version: '2.3.3',
+    date: '2026-12-22',
+    headline: '零遮挡穿透、贴顶自动收起 & 丝滑多屏',
+    summary: '彻底解决顶部标签栏误遮挡与副屏拖不过去的问题。',
+    url: `${RELEASES_URL}/tag/v2.3.3`,
+    items: [
+      { tag: 'fix', title: '像素级精准鼠标穿透', desc: '透明阴影边距完全不拦截点击，胶囊挂在浏览器上方也能随意点标签栏。' },
+      { tag: 'feat', title: '贴顶自动收起（5px 光带）', desc: '移开鼠标自动收进屏幕顶边化作细长发光条，鼠标轻触顶边瞬时弹出。' },
+      { tag: 'feat', title: '无缝跨副屏与一键切屏', desc: '重写跨屏拖拽坐标，支持多屏混合 DPI 自由拖动，设置与托盘可直接切换所在屏幕。' },
+      { tag: 'perf', title: '更小巧的胶囊缩放下限', desc: '小胶囊最小缩放比例从 75% 降至 55%，小屏笔记本更省空间。' }
+    ]
+  },
+  {
+    version: '2.3.2',
+    date: '2026-12-19',
+    headline: '长连接抗断流加固 & 本地诊断日志',
+    url: `${RELEASES_URL}/tag/v2.3.2`,
+    items: [
+      { tag: 'fix', title: 'Mihomo 长连接抗断流', desc: '自动加固 TCP Keep-Alive 与并发拨号并消除 IPv6 冲突，显著减少 AI 长对话中断。' },
+      { tag: 'fix', title: 'AI 流式对话防打断保护', desc: '检测到正在进行 AI 请求时自动跳过后台测速与重载，避免在途连接被切断。' },
+      { tag: 'perf', title: '稳定线路优先与诊断日志', desc: '对 CN2 / GIA / IEPL 等低抖动线路加权优选，并新增滚动诊断日志辅助排障。' }
+    ]
+  },
+  {
+    version: '2.3.1',
+    date: '2026-12-19',
+    headline: 'Apple 极简液态玻璃图标',
+    url: `${RELEASES_URL}/tag/v2.3.1`,
+    items: [
+      { tag: 'ui', title: '全新液态玻璃应用图标', desc: '采用 iOS 26 银雾液态玻璃折射环与悬浮胶囊设计，风格统一更精致。' },
+      { tag: 'fix', title: '自动构建发布流水线修复', desc: '修复 GitHub Actions 自动打包上传，每次发版稳定生成安装版与便携版。' }
+    ]
+  },
+  {
+    version: '2.3.0',
+    date: '2026-12-19',
+    headline: 'ClashDock 开源公开发布',
+    url: `${RELEASES_URL}/tag/v2.3.0`,
+    items: [
+      { tag: 'feat', title: '桌面悬浮实时计费挂件', desc: '实时追踪按量节点费用、余额预警、延迟测速与节点 IP 纯净度检测。' },
+      { tag: 'feat', title: '自适应 AI 编码额度监控', desc: '自动识别本机已安装的 Antigravity / Codex，在胶囊与面板同步查看剩余额度。' },
+      { tag: 'feat', title: '独立内核托管 & 跨机便携', desc: '提供安装包与绿色便携版，无 Clash Verge 也可独立运行与管理代理。' }
+    ]
+  }
+];
+
+export function createDefaultUpdateInfo(): UpdateInfo {
+  return {
+    currentVersion: APP_VERSION,
+    latestVersion: APP_VERSION,
+    hasUpdate: false,
+    checking: false,
+    checkedAt: null,
+    error: null,
+    releasesUrl: RELEASES_URL,
+    releases: EMBEDDED_RELEASES
+  };
+}

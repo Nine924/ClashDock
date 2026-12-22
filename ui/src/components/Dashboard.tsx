@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ChevronUp, CloudDownload, ExternalLink, Flame, Layers, Moon, PanelTop, Pin, RefreshCw, ShieldCheck, Sparkles, Sun, Wallet } from 'lucide-react';
+import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
 import { isQuotaProviderVisible } from '@shared/defaults';
-import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem } from '@shared/types';
+import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
 import { fmtBytes, fmtCny, fmtRelTime, fmtSpeed } from '../format';
 import { ConnectionsTab } from './ConnectionsTab';
 import { HistoryBars } from './HistoryBars';
 import { HistoryTab } from './HistoryTab';
 import { NodesTab } from './NodesTab';
 import { QuotaView } from './QuotaView';
+import { ReleaseNotesModal } from './ReleaseNotesModal';
 import { SettingsTab } from './SettingsTab';
 import { Sparkline } from './Sparkline';
 import asukaBg from '../assets/asuka-bg.jpg';
@@ -56,6 +58,10 @@ interface Props {
   onUnbindManualQuotaCred: (email: string) => Promise<void>;
   onManualRefreshQuotaAccount: (email: string) => Promise<void>;
   onOpenRecharge: () => void;
+  updateInfo?: UpdateInfo;
+  changelogOpenSeq?: number;
+  onCheckUpdates?: () => Promise<void>;
+  onOpenUrl?: (url: string) => void;
   onCollapse?: () => void;
   onDrag?: (dx: number, dy: number) => void;
   onDragBegin?: () => void;
@@ -65,10 +71,33 @@ interface Props {
 }
 
 export function Dashboard(props: Props) {
-  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
+  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, updateInfo, changelogOpenSeq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota'>(initialView || 'vpn');
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
+  const [showChangelog, setShowChangelog] = useState(false);
+  const [firstOpenLog, setFirstOpenLog] = useState(false);
+  const autoShownRef = useRef(false);
+  const effectiveUpdate = updateInfo || createDefaultUpdateInfo();
+  const hasUnseenLog = snap.config.lastSeenVersion !== APP_VERSION;
   useEffect(() => { if (initialView) setView(initialView); }, [initialView]);
+  useEffect(() => {
+    if (mode === 'desktop' && !autoShownRef.current && hasUnseenLog) {
+      autoShownRef.current = true;
+      setFirstOpenLog(true);
+      setShowChangelog(true);
+    }
+  }, [mode, hasUnseenLog]);
+  useEffect(() => {
+    if (changelogOpenSeq && changelogOpenSeq > 0) {
+      setFirstOpenLog(hasUnseenLog);
+      setShowChangelog(true);
+    }
+  }, [changelogOpenSeq]);
+  const closeChangelog = () => {
+    setShowChangelog(false);
+    setFirstOpenLog(false);
+    if (hasUnseenLog) void onUpdateConfig({ lastSeenVersion: APP_VERSION });
+  };
   const [flash, setFlash] = useState(false);
   const lastSyncRef = useRef(snap.officialSyncedAt);
   const dragRef = useRef({ active: false, lx: 0, ly: 0 });
@@ -155,6 +184,15 @@ export function Dashboard(props: Props) {
               <div className="p-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {theme === 'asuka' && <AsukaClipEmblem />}
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{snap.profileName || 'ClashDock'}</span>
+                <button
+                  type="button"
+                  className={`p-ver-pill tabular ${effectiveUpdate.hasUpdate ? 'has-new' : ''}`}
+                  onClick={() => { setFirstOpenLog(false); setShowChangelog(true); }}
+                  title={effectiveUpdate.hasUpdate ? `发现新版本 v${effectiveUpdate.latestVersion} · 点击查看更新公告` : `ClashDock v${APP_VERSION} · 点击查看更新公告与历史版本`}
+                >
+                  {(effectiveUpdate.hasUpdate || hasUnseenLog) && <span className="p-ver-dot" />}
+                  {effectiveUpdate.hasUpdate ? `新版 v${effectiveUpdate.latestVersion}` : `v${APP_VERSION}`}
+                </button>
               </div>
               <div className="p-sub">
                 {snap.connected
@@ -194,6 +232,17 @@ export function Dashboard(props: Props) {
         </div>
 
         <div className="p-body">
+          {effectiveUpdate.hasUpdate && (
+            <button type="button" className="update-banner" onClick={() => { setFirstOpenLog(false); setShowChangelog(true); }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <Sparkles size={13} color="var(--cyan)" style={{ flex: '0 0 auto' }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  发现新版本 <b className="tabular">v{effectiveUpdate.latestVersion}</b> · 点击查看更新亮点
+                </span>
+              </span>
+              <span className="mini-pill on" style={{ flex: '0 0 auto' }}>查看</span>
+            </button>
+          )}
           {(snap.aiQuota?.detectedApps?.length ?? 0) > 0 && (
           <div className="mode-switch">
             <div className="mode-slider" style={{ transform: `translateX(${view === 'quota' ? '100%' : '0%'})` }} />
@@ -418,11 +467,31 @@ export function Dashboard(props: Props) {
           )}
 
           {tab === 'settings' && (
-            <SettingsTab snap={snap} config={snap.config} isDesktop={mode === 'desktop'} onSave={onUpdateConfig} onCoreOption={onCoreOption} onFlushDns={onFlushDns} onRestartCore={onRestartCore} />
+            <SettingsTab
+              snap={snap}
+              config={snap.config}
+              isDesktop={mode === 'desktop'}
+              updateInfo={effectiveUpdate}
+              onOpenChangelog={() => { setFirstOpenLog(false); setShowChangelog(true); }}
+              onCheckUpdates={onCheckUpdates}
+              onSave={onUpdateConfig}
+              onCoreOption={onCoreOption}
+              onFlushDns={onFlushDns}
+              onRestartCore={onRestartCore}
+            />
           )}
             </>
           )}
         </div>
+        {showChangelog && (
+          <ReleaseNotesModal
+            updateInfo={effectiveUpdate}
+            isFirstOpen={firstOpenLog}
+            onClose={closeChangelog}
+            onCheckUpdates={onCheckUpdates}
+            onOpenUrl={url => (onOpenUrl ? onOpenUrl(url) : window.open(url, '_blank', 'noopener'))}
+          />
+        )}
       </div>
     </div>
   );

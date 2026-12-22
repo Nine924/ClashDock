@@ -142,6 +142,7 @@ function McpMonitorApp() {
         const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
         void appRef.current?.openLink({ url });
       }}
+      onOpenUrl={(url) => void appRef.current?.openLink({ url })}
     />
   );
 }

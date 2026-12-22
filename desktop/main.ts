@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, screen, shell, Tray } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,8 @@ import { applyTopPriorityAutoStart, launchUacTopPriorityBoost } from '../core/au
 import { BillingMeterEngine } from '../core/meter';
 import { startLocalApiServer } from '../core/server';
 import { LedgerStore } from '../core/store';
+import { UpdateService } from '../core/updater';
+import { APP_VERSION } from '../shared/changelog';
 import { isQuotaCapsuleProviderVisible, isQuotaProviderVisible } from '../shared/defaults';
 import type { DisplayOption, MonitorConfig, MonitorSnapshot } from '../shared/types';
 
@@ -26,6 +28,8 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let store: LedgerStore;
 let engine: BillingMeterEngine;
+let updater: UpdateService;
+let updateTimer: NodeJS.Timeout | null = null;
 let expanded = false;
 let liveCapsuleScale: number | null = null;
 let liveQuotaBadgeCount = 0;
@@ -173,13 +177,28 @@ function applyWindowFlags(cfg: MonitorConfig) {
   setWindowIgnoreMouse(Boolean(cfg.clickThrough && !expanded) || !expanded);
 }
 
-function setExpandedState(next: boolean) {
+function setExpandedState(next: boolean, notifyRenderer = false) {
   if (!win || win.isDestroyed()) return;
   expanded = next;
   const cfg = engine.getConfig();
   const [cx, cy] = win.getPosition();
   win.setBounds(targetBounds(cfg, expanded, cx, cy), false);
   applyWindowFlags(cfg);
+  if (notifyRenderer) win.webContents.send('window:expanded', expanded);
+}
+
+function openChangelogPanel() {
+  if (!win || win.isDestroyed()) return;
+  if (!win.isVisible()) win.show();
+  setExpandedState(true, true);
+  win.webContents.send('app:open-changelog');
+}
+
+function openSafeExternalUrl(raw: string) {
+  const url = String(raw || '').trim();
+  if (/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(url)) {
+    void shell.openExternal(url);
+  }
 }
 
 function createWindow() {
@@ -228,7 +247,11 @@ function refreshTrayMenu() {
   const cfg = engine.getConfig();
   const menu = Menu.buildFromTemplate([
     { label: win?.isVisible() ? '隐藏悬浮挂件' : '显示悬浮挂件', click: () => (win?.isVisible() ? win.hide() : win?.show()) },
-    { label: expanded ? '折叠为小胶囊' : '展开详情面板', click: () => { win?.show(); setExpandedState(!expanded); } },
+    { label: expanded ? '折叠为小胶囊' : '展开详情面板', click: () => { win?.show(); setExpandedState(!expanded, true); } },
+    {
+      label: updater?.getInfo().hasUpdate ? `发现新版本 v${updater.getInfo().latestVersion}！查看更新公告` : `更新公告与检查更新 (v${APP_VERSION})`,
+      click: () => openChangelogPanel()
+    },
     { type: 'separator' },
     { label: '灵动岛模式（顶栏居中）', type: 'checkbox', checked: Boolean(cfg.dynamicIsland), click: () => {
       const next = !cfg.dynamicIsland;
@@ -300,7 +323,7 @@ function refreshTrayMenu() {
 function openRechargePage() {
   const raw = (engine?.getConfig().rechargeUrl || '').trim();
   if (!raw) {
-    if (win && !win.isDestroyed()) { win.show(); setExpandedState(true); }
+    if (win && !win.isDestroyed()) { win.show(); setExpandedState(true, true); }
     return;
   }
   const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -319,6 +342,7 @@ function createTray() {
 }
 
 const IS_PREVIEW = process.env.CLASH_PREVIEW === '1';
+const IS_AUTOSTART = process.argv.includes('--autostart');
 process.on('uncaughtException', () => { /* keep resident core alive */ });
 process.on('unhandledRejection', () => { /* keep resident core alive */ });
 if (IS_PREVIEW) {
@@ -333,11 +357,27 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     store = new LedgerStore();
     await store.init();
     engine = new BillingMeterEngine(store, { manageKernel: !IS_PREVIEW });
+    updater = new UpdateService((u, i) => net.fetch(u, i as any) as unknown as Promise<Response>);
     if (!IS_PREVIEW) startLocalApiServer(engine);
     engine.start();
     liveQuotaBadgeCount = countVisibleCapsuleBadges(engine.getConfig(), engine.getSnapshot(true));
 
     createWindow();
+    updater.onUpdate(info => {
+      if (win && !win.isDestroyed()) win.webContents.send('app:update-info', info);
+      refreshTrayMenu();
+    });
+    if (win && !IS_PREVIEW && !IS_AUTOSTART && engine.getConfig().lastSeenVersion !== APP_VERSION) {
+      win.webContents.once('did-finish-load', () => {
+        setTimeout(() => {
+          if (engine.getConfig().lastSeenVersion !== APP_VERSION) openChangelogPanel();
+        }, 700);
+      });
+    }
+    if (!IS_PREVIEW) {
+      setTimeout(() => void updater.check(false), 18_000);
+      updateTimer = setInterval(() => void updater.check(false), 6 * 3600_000);
+    }
     if (IS_PREVIEW && win) {
       const [px, py] = win.getPosition();
       win.setPosition(px, py + 68);
@@ -438,6 +478,9 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.handle('quota:unbind-manual', (_e, email: string) => engine.unbindManualQuotaCred(email));
     ipcMain.handle('quota:manual-refresh', (_e, email: string) => engine.manualRefreshQuotaAccount(email));
     ipcMain.handle('app:open-recharge', () => openRechargePage());
+    ipcMain.handle('app:open-url', (_e, url: string) => openSafeExternalUrl(url));
+    ipcMain.handle('app:update-info', () => updater.getInfo());
+    ipcMain.handle('app:check-updates', () => updater.check(true));
     ipcMain.handle('app:boost-startup', () => launchUacTopPriorityBoost());
     ipcMain.handle('app:list-displays', () => listDisplayOptions());
     ipcMain.handle('window:move-to-display', (_e, displayId: number | null) => moveWindowToDisplay(displayId));
@@ -563,5 +606,5 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.on('window:hide', () => win?.hide());
     ipcMain.on('app:quit', () => app.quit());
   });
-  app.on('before-quit', () => { engine?.stop(); store?.close(); });
+  app.on('before-quit', () => { if (updateTimer) clearInterval(updateTimer); engine?.stop(); store?.close(); });
 }

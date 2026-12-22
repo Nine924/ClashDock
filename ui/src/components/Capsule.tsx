@@ -9,6 +9,8 @@ interface Props {
   snap: MonitorSnapshot;
   theme?: 'dark' | 'light' | 'asuka';
   scale?: number;
+  hasUpdateBadge?: boolean;
+  updateBadgeTitle?: string;
   onExpand: () => void;
   onExpandQuota?: () => void;
   onSync: () => void;
@@ -21,7 +23,7 @@ interface Props {
   onResizeCapsule: (edge: string, dx: number, dy: number) => void;
 }
 
-export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeCapsule }: Props) {
+export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTitle, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeCapsule }: Props) {
   const [flash, setFlash] = useState(false);
   const [tucked, setTucked] = useState(false);
   const tuckTimer = useRef<number | null>(null);
@@ -229,8 +231,9 @@ export function Capsule({ snap, theme, scale = 1, onExpand, onExpandQuota, onSyn
         <button className="cap-btn" onClick={onSync} title="同步官方余额">
           <RefreshCw size={12} className={snap.syncing ? 'spin' : ''} />
         </button>
-        <button className="cap-btn" onClick={onExpand} title="展开监控面板" style={{ marginLeft: 0 }}>
+        <button className="cap-btn" onClick={onExpand} title={updateBadgeTitle || '展开监控面板'} style={{ marginLeft: 0 }}>
           <ChevronDown size={14} />
+          {hasUpdateBadge && <span className="cap-btn-dot" />}
         </button>
       </div>
     </div>
