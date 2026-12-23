@@ -268,6 +268,12 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
               </div>
             </div>
           )}
+          {snap.aiQuota?.codexApi?.configured && (
+            <div className="form-row">
+              <span>API 按量账单面板（与订阅额度独立）</span>
+              <button type="button" role="switch" aria-checked={config.codexApiVisible ?? true} className={`ios-switch sm ${(config.codexApiVisible ?? true) ? 'on' : ''}`} onClick={() => void onSave({ codexApiVisible: !(config.codexApiVisible ?? true) })}><span className="ios-switch-thumb" /></button>
+            </div>
+          )}
           <div className="form-row">
             <span>缩小时始终置顶（小胶囊）</span>
             <button type="button" role="switch" aria-checked={config.capsuleAlwaysOnTop ?? true} className={`ios-switch sm ${(config.capsuleAlwaysOnTop ?? true) ? 'on' : ''}`} onClick={() => void onSave({ capsuleAlwaysOnTop: !(config.capsuleAlwaysOnTop ?? true) })}><span className="ios-switch-thumb" /></button>

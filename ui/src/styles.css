@@ -852,3 +852,8 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 .cap-api-pill.danger { color: var(--rose); border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.18); }
 .cap-api-pill:hover { transform: scale(1.05); filter: brightness(1.08); }
 .cap-api-tag { font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); }
+
+.mode-switch { grid-template-columns: repeat(var(--n, 2), 1fr); }
+.mode-slider { width: calc((100% - 6px) / var(--n, 2)); }
+.mode-btn { white-space: nowrap; min-width: 0; padding: 5px 5px; gap: 4px; }
+.mode-badge { white-space: nowrap; flex-shrink: 0; }

@@ -66,6 +66,7 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   quotaNotifyReset: true,
   quotaPrivacyMask: false,
   quotaManualRefreshEnabled: false,
+  codexApiVisible: true,
   codexApiGroup: '',
   codexApiGroupRatio: null,
   codexApiCnyRate: 0,

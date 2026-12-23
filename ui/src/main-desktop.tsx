@@ -66,7 +66,7 @@ declare global {
 function DesktopApp() {
   const [snap, setSnap] = useState<MonitorSnapshot | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [initialView, setInitialView] = useState<'vpn' | 'quota'>('vpn');
+  const [initialView, setInitialView] = useState<'vpn' | 'quota' | 'api'>('vpn');
   const [liveScale, setLiveScale] = useState<number | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo>(() => createDefaultUpdateInfo());
   const [openChangelogReq, setOpenChangelogReq] = useState(false);
@@ -159,6 +159,7 @@ function DesktopApp() {
         updateBadgeTitle={updateBadgeTitle}
         onExpand={() => { setInitialView('vpn'); void toggleExpand(true); }}
         onExpandQuota={() => { setInitialView('quota'); void toggleExpand(true); }}
+        onExpandApi={() => { setInitialView('api'); void toggleExpand(true); }}
         onSync={() => void window.vpnBridge?.syncNow()}
         onToggleProxy={() => void window.vpnBridge?.toggleProxy()}
         onPingCurrent={() => void window.vpnBridge?.pingCurrent()}

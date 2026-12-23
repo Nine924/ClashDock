@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Eye, EyeOff, Plus, RefreshCw, Shield, SlidersHorizontal } from 'lucide-react';
 import { isQuotaCapsuleProviderVisible, isQuotaPoolVisible, isQuotaProviderVisible } from '@shared/defaults';
 import type { AiProvider, MonitorConfig, MonitorSnapshot } from '@shared/types';
-import { CodexApiCard } from './CodexApiCard';
 import { QuotaAccountCard } from './QuotaAccountCard';
 
 interface QuotaViewProps {
@@ -14,13 +13,10 @@ interface QuotaViewProps {
   onBindManualCred: (email: string, rawJson: string) => Promise<void>;
   onUnbindManualCred: (email: string) => Promise<void>;
   onManualRefreshAccount: (email: string) => Promise<void>;
-  onBindCodexApiKey?: (apiKey: string) => Promise<void>;
-  onUnbindCodexApiKey?: () => Promise<void>;
-  onOpenUrl?: (url: string) => void;
 }
 
 export function QuotaView(props: QuotaViewProps) {
-  const { snap, onUpdateConfig, onRefreshQuota, onUpdateAccountMeta, onRemoveAccount, onBindManualCred, onUnbindManualCred, onManualRefreshAccount, onBindCodexApiKey, onUnbindCodexApiKey, onOpenUrl } = props;
+  const { snap, onUpdateConfig, onRefreshQuota, onUpdateAccountMeta, onRemoveAccount, onBindManualCred, onUnbindManualCred, onManualRefreshAccount } = props;
   const q = snap.aiQuota;
   const cfg = snap.config;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -243,17 +239,6 @@ export function QuotaView(props: QuotaViewProps) {
         <div className="alert-pill" style={{ fontSize: 11 }}>
           <Shield size={12} /><span>当前未检出活跃会话，下方展示历史快照与本地倒计时推算。</span>
         </div>
-      )}
-
-      {q.codexApi?.configured && isQuotaProviderVisible(cfg, 'codex') && (activeFilter === 'all' || activeFilter === 'codex') && (
-        <CodexApiCard
-          api={q.codexApi}
-          config={cfg}
-          onUpdateConfig={onUpdateConfig}
-          onBindKey={async k => { await onBindCodexApiKey?.(k); }}
-          onUnbindKey={async () => { await onUnbindCodexApiKey?.(); }}
-          onOpenUrl={u => (onOpenUrl ? onOpenUrl(u) : window.open(u, '_blank', 'noopener'))}
-        />
       )}
 
       {providers.length > 0 && visibleProviders.length === 0 ? (

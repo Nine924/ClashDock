@@ -144,6 +144,7 @@ export interface MonitorConfig {
   quotaNotifyReset: boolean;
   quotaPrivacyMask: boolean;
   quotaManualRefreshEnabled: boolean;
+  codexApiVisible: boolean;
   codexApiGroup: string;
   codexApiGroupRatio: number | null;
   codexApiCnyRate: number;

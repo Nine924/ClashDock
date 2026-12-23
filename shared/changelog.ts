@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.4.1';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,16 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.1',
+    date: '2026-12-23',
+    headline: 'API 按量账单与订阅额度分开显示',
+    url: `${RELEASES_URL}/tag/v2.4.1`,
+    items: [
+      { tag: 'ui', title: '独立的「API 账单」面板标签', desc: '详情面板顶部拆分为 梯子监控 / 订阅额度 / API 账单 三个标签，按量计费与订阅套餐互不混排。' },
+      { tag: 'feat', title: '显示开关彻底解耦', desc: '隐藏 Codex 订阅额度不再连带隐藏 API 账单；API 账单面板与胶囊徽章各有独立开关。' }
+    ]
+  },
   {
     version: '2.4.0',
     date: '2026-12-23',

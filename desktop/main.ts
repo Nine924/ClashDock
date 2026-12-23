@@ -399,7 +399,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
 
     engine.onSnapshot(snap => {
       const nextBadges = countVisibleCapsuleBadges(engine.getConfig(), snap);
-      const nextApiVis = Boolean(snap.aiQuota?.codexApi?.configured);
+      const nextApiVis = Boolean(snap.aiQuota?.codexApi?.configured && (engine.getConfig().codexApiVisible ?? true));
       if (nextBadges !== liveQuotaBadgeCount || nextApiVis !== liveCodexApiVisible) {
         liveQuotaBadgeCount = nextBadges;
         liveCodexApiVisible = nextApiVis;
@@ -443,12 +443,13 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         applyWindowFlags(engine.getConfig());
         refreshTrayMenu();
       }
-      if (patch.dynamicIsland !== undefined || patch.autoHideTop !== undefined || patch.preferredDisplayId !== undefined || patch.capsuleScale !== undefined || patch.capsuleItems !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
+      if (patch.dynamicIsland !== undefined || patch.autoHideTop !== undefined || patch.preferredDisplayId !== undefined || patch.capsuleScale !== undefined || patch.capsuleItems !== undefined || patch.codexApiVisible !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
         if (typeof patch.capsuleScale === 'number') liveCapsuleScale = patch.capsuleScale;
-        if (patch.capsuleItems !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
+        if (patch.capsuleItems !== undefined || patch.codexApiVisible !== undefined || patch.theme !== undefined || patch.showCapsuleQuotaBadge !== undefined || patch.quotaVisibleProviders !== undefined || patch.quotaCapsuleProviders !== undefined) {
           liveMeasuredBaseW = null;
         }
         liveQuotaBadgeCount = countVisibleCapsuleBadges(engine.getConfig(), snap);
+        liveCodexApiVisible = Boolean(snap.aiQuota?.codexApi?.configured && (engine.getConfig().codexApiVisible ?? true));
         if (win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
           const forceDisp = patch.preferredDisplayId !== undefined ? patch.preferredDisplayId : undefined;

@@ -8,6 +8,7 @@ import { ConnectionsTab } from './ConnectionsTab';
 import { HistoryBars } from './HistoryBars';
 import { HistoryTab } from './HistoryTab';
 import { NodesTab } from './NodesTab';
+import { CodexApiCard } from './CodexApiCard';
 import { QuotaView } from './QuotaView';
 import { ReleaseNotesModal } from './ReleaseNotesModal';
 import { SettingsTab } from './SettingsTab';
@@ -50,7 +51,7 @@ interface Props {
   onRestartCore: () => Promise<void>;
   onSwitchProfile: (uid: string) => Promise<void>;
   onImportProfile: (name: string, url: string) => Promise<void>;
-  initialView?: 'vpn' | 'quota';
+  initialView?: 'vpn' | 'quota' | 'api';
   onRefreshQuota: () => Promise<void>;
   onUpdateQuotaAccountMeta: (email: string, patch: { alias?: string; pinned?: boolean }) => Promise<void>;
   onRemoveQuotaAccount: (email: string) => Promise<void>;
@@ -75,7 +76,11 @@ interface Props {
 
 export function Dashboard(props: Props) {
   const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onBindCodexApiKey, onUnbindCodexApiKey, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
-  const [view, setView] = useState<'vpn' | 'quota'>(initialView || 'vpn');
+  const [view, setView] = useState<'vpn' | 'quota' | 'api'>(initialView || 'vpn');
+  const hasQuotaView = (snap.aiQuota?.detectedApps?.length ?? 0) > 0;
+  const apiSnap = snap.aiQuota?.codexApi?.configured && (snap.config.codexApiVisible ?? true) ? snap.aiQuota.codexApi : null;
+  const modes = ['vpn', ...(hasQuotaView ? ['quota'] : []), ...(apiSnap ? ['api'] : [])] as Array<'vpn' | 'quota' | 'api'>;
+  const curView = modes.includes(view) ? view : 'vpn';
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
   const [showChangelog, setShowChangelog] = useState(false);
   const [firstOpenLog, setFirstOpenLog] = useState(false);
@@ -199,8 +204,8 @@ export function Dashboard(props: Props) {
             </div>
           </div>
           <div className="p-actions">
-            <button className="icon-btn" onClick={() => void (view === 'quota' ? onRefreshQuota() : onSync())} title={view === 'quota' ? '刷新当前 AI 额度' : '同步官方余额'}>
-              <RefreshCw size={14} className={(view === 'quota' ? snap.aiQuota?.syncing : snap.syncing) ? 'spin' : ''} />
+            <button className="icon-btn" onClick={() => void (curView !== 'vpn' ? onRefreshQuota() : onSync())} title={curView !== 'vpn' ? '刷新 AI 额度 / API 账单' : '同步官方余额'}>
+              <RefreshCw size={14} className={(curView !== 'vpn' ? snap.aiQuota?.syncing : snap.syncing) ? 'spin' : ''} />
             </button>
             <button className="icon-btn" onClick={onToggleTheme} title={`切换主题（当前：${theme === 'asuka' ? '明日香 EVA-02' : theme === 'light' ? '浅色' : '深色'}）`}>
               {theme === 'asuka' ? <Flame size={14} color="#fb923c" /> : theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
@@ -240,16 +245,17 @@ export function Dashboard(props: Props) {
               <span className="mini-pill on" style={{ flex: '0 0 auto' }}>查看</span>
             </button>
           )}
-          {(snap.aiQuota?.detectedApps?.length ?? 0) > 0 && (
-          <div className="mode-switch">
-            <div className="mode-slider" style={{ transform: `translateX(${view === 'quota' ? '100%' : '0%'})` }} />
-            <button className={`mode-btn ${view === 'vpn' ? 'on' : ''}`} onClick={() => setView('vpn')}>
+          {modes.length > 1 && (
+          <div className="mode-switch" style={{ '--n': modes.length } as React.CSSProperties}>
+            <div className="mode-slider" style={{ transform: `translateX(${Math.max(0, modes.indexOf(curView)) * 100}%)` }} />
+            <button className={`mode-btn ${curView === 'vpn' ? 'on' : ''}`} onClick={() => setView('vpn')}>
               梯子监控
             </button>
-            <button className={`mode-btn ${view === 'quota' ? 'on' : ''}`} onClick={() => setView('quota')}>
+            {hasQuotaView && (
+            <button className={`mode-btn ${curView === 'quota' ? 'on' : ''}`} onClick={() => setView('quota')}>
               {(() => {
                 const apps = snap.aiQuota.detectedApps.filter(p => isQuotaProviderVisible(snap.config, p));
-                return apps.length === 1 && apps[0] === 'codex' ? 'Codex 额度' : 'AI 额度';
+                return apps.length === 1 && apps[0] === 'codex' ? 'Codex 订阅' : '订阅额度';
               })()}
               {(() => {
                 const apps = snap.aiQuota.detectedApps.filter(p => isQuotaProviderVisible(snap.config, p));
@@ -259,15 +265,31 @@ export function Dashboard(props: Props) {
                   const pct = a?.primaryBottleneckPct ?? a?.geminiBottleneckPct ?? null;
                   if (pct === null) return null;
                   const lbl = apps.length > 1 ? (prov === 'codex' ? 'G' : 'A') : (a?.primaryBottleneckLabel || '');
-                  return `${lbl ? `${lbl} ` : ''}${Math.round(pct)}%`;
+                  return modes.length >= 3 ? `${lbl}${Math.round(pct)}%` : `${lbl ? `${lbl} ` : ''}${Math.round(pct)}%`;
                 }).filter(Boolean);
-                return parts.length > 0 ? <span className="mode-badge tabular">{parts.join(' · ')}</span> : null;
+                return parts.length > 0 ? <span className="mode-badge tabular">{parts.join(modes.length >= 3 ? '/' : ' · ')}</span> : null;
               })()}
             </button>
+            )}
+            {apiSnap && (
+              <button className={`mode-btn ${curView === 'api' ? 'on' : ''}`} onClick={() => setView('api')}>
+                API 账单
+                <span className="mode-badge tabular">{apiSnap.estimatedBalanceUsd !== null ? `$${apiSnap.estimatedBalanceUsd.toFixed(2)}` : `今$${apiSnap.todayCostUsd.toFixed(2)}`}</span>
+              </button>
+            )}
           </div>
           )}
 
-          {view === 'quota' && (snap.aiQuota?.detectedApps?.length ?? 0) > 0 ? (
+          {curView === 'api' && apiSnap ? (
+            <CodexApiCard
+              api={apiSnap}
+              config={snap.config}
+              onUpdateConfig={onUpdateConfig}
+              onBindKey={async k => { await onBindCodexApiKey?.(k); }}
+              onUnbindKey={async () => { await onUnbindCodexApiKey?.(); }}
+              onOpenUrl={u => (onOpenUrl ? onOpenUrl(u) : window.open(u, '_blank', 'noopener'))}
+            />
+          ) : curView === 'quota' ? (
             <QuotaView
               snap={snap}
               onUpdateConfig={onUpdateConfig}
@@ -277,9 +299,6 @@ export function Dashboard(props: Props) {
               onBindManualCred={onBindManualQuotaCred}
               onUnbindManualCred={onUnbindManualQuotaCred}
               onManualRefreshAccount={onManualRefreshQuotaAccount}
-              onBindCodexApiKey={onBindCodexApiKey}
-              onUnbindCodexApiKey={onUnbindCodexApiKey}
-              onOpenUrl={onOpenUrl}
             />
           ) : (
             <>

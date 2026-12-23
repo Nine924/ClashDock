@@ -145,7 +145,6 @@ export class AiQuotaEngine {
     const cfg = this.host.getConfig();
     const proxyPort = this.host.getProxyPort();
     const apiPromise = this.codexApi.refresh(cfg, forceRefresh, proxyPort).then(api => {
-      if (api.configured && !this.codexConnected) this.codexConnected = true;
       const low = Math.max(0, Number(cfg.codexApiLowBalanceUsd) || 0);
       if (low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
         this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'Codex API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
@@ -177,7 +176,6 @@ export class AiQuotaEngine {
       } else { this.codexActiveEmail = null; }
     } catch (e: any) { this.codexConnected = false; this.codexLastError = e?.message || 'Codex 读取失败'; }
     await apiPromise;
-    if (this.codexApi.getSnapshot(cfg).configured && !this.codexConnected) this.codexConnected = true;
   }
 
   private emitAlert(id: string, level: AlertItem['level'], title: string, message: string, cooldownMs = 15 * 60_000): void {
@@ -361,7 +359,7 @@ export class AiQuotaEngine {
       lastCheckedAt: Math.max(this.lastCheckedAt || 0, this.codexLastCheckedAt || 0) || null,
       lastError: this.lastError || this.codexLastError,
       accounts,
-      codexApi: detSet.has('codex') ? this.codexApi.getSnapshot(this.host.getConfig()) : null
+      codexApi: (() => { const s = this.codexApi.getSnapshot(this.host.getConfig()); return s.configured ? s : null; })()
     };
   }
 }

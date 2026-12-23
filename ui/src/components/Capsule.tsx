@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import { isQuotaCapsuleProviderVisible, isQuotaProviderVisible, resolveCapsuleItems } from '@shared/defaults';
+import { isQuotaCapsuleProviderVisible, resolveCapsuleItems } from '@shared/defaults';
 import type { MonitorSnapshot } from '@shared/types';
 import { parseNodeRegion } from '@shared/region';
 import { fmtCny, fmtSpeed } from '../format';
@@ -13,6 +13,7 @@ interface Props {
   updateBadgeTitle?: string;
   onExpand: () => void;
   onExpandQuota?: () => void;
+  onExpandApi?: () => void;
   onSync: () => void;
   onToggleProxy: () => void;
   onPingCurrent: () => void;
@@ -23,7 +24,7 @@ interface Props {
   onResizeCapsule: (edge: string, dx: number, dy: number) => void;
 }
 
-export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTitle, onExpand, onExpandQuota, onSync, onToggleProxy, onPingCurrent, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeCapsule }: Props) {
+export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTitle, onExpand, onExpandQuota, onExpandApi, onSync, onToggleProxy, onPingCurrent, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeCapsule }: Props) {
   const [flash, setFlash] = useState(false);
   const [tucked, setTucked] = useState(false);
   const tuckTimer = useRef<number | null>(null);
@@ -153,7 +154,7 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
   };
 
   const codexApi = snap.aiQuota?.codexApi?.configured ? snap.aiQuota.codexApi : null;
-  const showCodexApiPill = Boolean(codexApi && items.codexApi && isQuotaProviderVisible(snap.config, 'codex'));
+  const showCodexApiPill = Boolean(codexApi && items.codexApi && (snap.config.codexApiVisible ?? true));
   const apiLow = Math.max(0, Number(snap.config.codexApiLowBalanceUsd) || 2);
   const apiBal = codexApi?.estimatedBalanceUsd ?? null;
   const apiTone = apiBal === null ? '' : apiBal <= apiLow * 0.35 ? 'danger' : apiBal <= apiLow ? 'warn' : 'ok';
@@ -237,7 +238,7 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
           )}
           {showCodexApiPill && codexApi && (
             <button
-              onClick={e => { e.stopPropagation(); (onExpandQuota || onExpand)(); }}
+              onClick={e => { e.stopPropagation(); (onExpandApi || onExpandQuota || onExpand)(); }}
               className={`cap-api-pill tabular ${apiTone}`}
               title={`${codexApi.providerName} (${codexApi.activeModel || 'API'})\n${apiBal !== null ? `预估余额：$${apiBal.toFixed(3)}${apiCnyRate > 0 ? ` (≈ ¥${(apiBal * apiCnyRate).toFixed(2)})` : ''}\n` : ''}今日花费：$${codexApi.todayCostUsd.toFixed(3)}${apiCnyRate > 0 ? ` (≈ ¥${(codexApi.todayCostUsd * apiCnyRate).toFixed(2)})` : ''} · ${codexApi.todayRequests}次\n点击展开查看 Codex API 完整账单`}
             >
