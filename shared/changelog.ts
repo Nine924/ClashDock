@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.2';
+export const APP_VERSION = '2.4.3';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,17 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.3',
+    date: '2026-12-23',
+    headline: '小胶囊徽章视觉统一与细节精修',
+    summary: '统一灵动岛小胶囊内全部徽章高度、字号与玻璃高光，观感更规整利落。',
+    url: `${RELEASES_URL}/tag/v2.4.3`,
+    items: [
+      { tag: 'ui', title: '小胶囊内徽章高度统一为 24px', desc: '地区、节点单价、延迟、API 账单、AI 额度环与右侧圆钮全部对齐同一 24px 水平线与 10.5px 字号，告别参差不齐。' },
+      { tag: 'ui', title: '额度圆环与浅色模式细节打磨', desc: 'AI 额度环按比例同心收紧至 19×19px；优化浅色主题下延迟胶囊与 API 内嵌标签的底色对比度。' }
+    ]
+  },
   {
     version: '2.4.2',
     date: '2026-12-23',

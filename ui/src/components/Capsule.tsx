@@ -230,9 +230,8 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
             <button
               onClick={e => { e.stopPropagation(); onPingCurrent(); }}
               title={`当前节点延迟：${snap.currentNodeDelayMs === -1 ? '超时（可能断联）' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '检测中'} · 点击立即重测`}
-              className="mini-pill tabular"
+              className="cap-delay tabular"
               style={{
-                padding: '2px 6px', fontSize: 10.5,
                 color: snap.currentNodeDelayMs === -1 ? 'var(--rose)' : !snap.currentNodeDelayMs ? 'var(--text-3)' : snap.currentNodeDelayMs < 150 ? 'var(--emerald)' : snap.currentNodeDelayMs < 350 ? 'var(--amber)' : 'var(--rose)',
                 borderColor: snap.currentNodeDelayMs === -1 ? 'rgba(251,113,133,0.5)' : undefined
               }}
@@ -253,7 +252,7 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
           {quotaBadges.map(b => {
             const p = b.pct !== null ? Math.max(0, Math.min(100, b.pct)) : 0;
             const rounded = b.pct !== null ? Math.round(b.pct) : null;
-            const r = 10.2, c = 2 * Math.PI * r, dash = c * (1 - p / 100);
+            const r = 8.1, c = 2 * Math.PI * r, dash = c * (1 - p / 100);
             return (
               <button
                 key={b.prov}
@@ -262,10 +261,10 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
                 className={`cap-quota-pill tabular ${b.tone} ${b.prov}`}
               >
                 <span className="cap-mini-ring">
-                  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle className="cap-ring-bg" cx="12" cy="12" r={r} strokeWidth="2.3" />
+                  <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
+                    <circle className="cap-ring-bg" cx="10" cy="10" r={r} strokeWidth="2.1" />
                     {b.pct !== null && (
-                      <circle className={`cap-ring-fg ${b.tone}`} cx="12" cy="12" r={r} strokeWidth="2.3" strokeDasharray={c} strokeDashoffset={dash} transform="rotate(-90 12 12)" />
+                      <circle className={`cap-ring-fg ${b.tone}`} cx="10" cy="10" r={r} strokeWidth="2.1" strokeDasharray={c} strokeDashoffset={dash} transform="rotate(-90 10 10)" />
                     )}
                   </svg>
                   <span className={`cap-ring-val ${rounded !== null && rounded >= 100 ? 'three' : ''}`}>
