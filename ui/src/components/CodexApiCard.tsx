@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { AlertTriangle, Coins, ExternalLink, KeyRound, SlidersHorizontal } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Coins, ExternalLink, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import type { CodexApiSnapshot, MonitorConfig } from '@shared/types';
-import { fmtRelTime } from '../format';
+import { fmtApiMoney, fmtRelTime, resolveApiCnyRate } from '../format';
 
 interface Props {
   api: CodexApiSnapshot;
@@ -26,19 +26,47 @@ export function fmtTokens(n: number): string {
 
 export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindKey, onOpenUrl }: Props) {
   const [showDrawer, setShowDrawer] = useState(false);
+  const [showRemoteAdv, setShowRemoteAdv] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyErr, setKeyErr] = useState<string | null>(null);
   const [ratioDraft, setRatioDraft] = useState(config.codexApiGroupRatio != null ? String(config.codexApiGroupRatio) : '');
-  const [rateDraft, setRateDraft] = useState(String(config.codexApiCnyRate || 0));
+  const [rateDraft, setRateDraft] = useState(config.codexApiCnyRate > 0 ? String(config.codexApiCnyRate) : '');
+  const [budgetDraft, setBudgetDraft] = useState(String(config.codexApiDailyBudgetCny || 0));
   const [lowDraft, setLowDraft] = useState(String(config.codexApiLowBalanceUsd ?? 2));
   const [hoverDay, setHoverDay] = useState<number | null>(null);
 
-  const cnyRate = Math.max(0, Number(config.codexApiCnyRate) || 0);
+  useEffect(() => { setRatioDraft(config.codexApiGroupRatio != null ? String(config.codexApiGroupRatio) : ''); }, [config.codexApiGroupRatio]);
+  useEffect(() => { setRateDraft(config.codexApiCnyRate > 0 ? String(config.codexApiCnyRate) : ''); }, [config.codexApiCnyRate]);
+  useEffect(() => { setBudgetDraft(String(config.codexApiDailyBudgetCny || 0)); }, [config.codexApiDailyBudgetCny]);
+
+  if (!api.configured && api.totalRequests === 0) {
+    return (
+      <div className="card q-card codex-api-card" style={{ alignItems: 'center', textAlign: 'center', padding: '18px 14px', gap: 10 }}>
+        <ShieldCheck size={24} color="var(--emerald)" />
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-1)' }}>暂未检测到按量付费 API 配置</div>
+        <div style={{ fontSize: 11, color: 'var(--text-3)', lineHeight: 1.55 }}>
+          在 <code style={{ fontFamily: 'monospace' }}>~/.codex/config.toml</code> 配置自定义第三方 <code style={{ fontFamily: 'monospace' }}>base_url</code> 后会自动识别并纯本地推算花费（零 Key 请求）。如果你没有使用按量付费 AI，可直接关闭此功能。
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button type="button" className="mini-pill" onClick={() => void onUpdateConfig({ codexApiScope: 'all_sessions' })}>预览全部本地会话</button>
+          <button type="button" className="mini-pill on" onClick={() => void onUpdateConfig({ codexApiVisible: false })}>关闭 API 计费监测</button>
+        </div>
+      </div>
+    );
+  }
+
+  const curMode = config.codexApiCurrency || 'cny';
+  const effRate = resolveApiCnyRate(config, api);
   const lowThresh = Math.max(0, Number(config.codexApiLowBalanceUsd) || 2);
-  const bal = api.estimatedBalanceUsd;
-  const balTone = bal === null ? '' : bal <= lowThresh * 0.35 ? 'danger' : bal <= lowThresh ? 'warn' : '';
-  const cnyText = (usd: number) => (cnyRate > 0 ? ` ≈ ¥${(usd * cnyRate).toFixed(2)}` : '');
+  const dailyBudget = Math.max(0, Number(config.codexApiDailyBudgetCny) || 0);
+  const bal = api.remoteBalanceEnabled ? api.estimatedBalanceUsd : null;
+  const todayCny = api.todayCostUsd * effRate;
+  const balTone = bal !== null
+    ? (bal <= lowThresh * 0.35 ? 'danger' : bal <= lowThresh ? 'warn' : '')
+    : (dailyBudget > 0 && todayCny >= dailyBudget ? (todayCny >= dailyBudget * 1.5 ? 'danger' : 'warn') : '');
+  const fmtMain = (usd: number | null | undefined, digits = 3) => fmtApiMoney(usd, config, api, digits);
+  const fmtAlt = (usd: number | null | undefined, digits = 2) => (curMode === 'both' && usd != null && Number.isFinite(usd) ? ` ≈ $${usd.toFixed(digits)}` : '');
   const maxDayCost = Math.max(0.01, ...api.daily7d.map(d => d.costUsd));
   const focusDay = hoverDay !== null ? api.daily7d[hoverDay] : api.daily7d[api.daily7d.length - 1];
 
@@ -66,8 +94,10 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
               {api.activeModel && <span className="q-tier pro">{api.activeModel}</span>}
             </div>
             <div className="q-sub tabular">
-              {api.keySource === 'vault' ? '本机加密 Key' : api.keySource === 'env' ? `环境变量 ${api.envKeyName}` : api.keySource === 'auth' ? 'Codex Auth Key' : '仅本地日志统计'}
-              {api.pricingCount > 0 ? ` · 已同步 ${api.pricingCount} 项定价` : ' · 内置参考单价'}
+              {api.remoteBalanceEnabled
+                ? (api.keySource === 'vault' ? '远程同步(加密Key)' : api.keySource === 'env' ? `远程同步(${api.envKeyName})` : '远程同步已开启')
+                : '纯本地日志推算 · 零 Key 请求'}
+              {api.pricingCount > 0 ? ` · ${api.pricingCount} 项公开定价` : ' · 内置参考单价'}
             </div>
           </div>
         </div>
@@ -79,8 +109,8 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
           >
             {api.scope === 'provider_only' ? '本渠道' : '全会话'}
           </button>
-          <button className={`q-icon ${showDrawer ? 'on' : ''}`} title="配置 API Key、分组倍率与人民币汇率" onClick={() => setShowDrawer(v => !v)}>
-            {api.hasApiKey ? <SlidersHorizontal size={12} /> : <KeyRound size={12} />}
+          <button className={`q-icon ${showDrawer ? 'on' : ''}`} title="配置货币、汇率、分组倍率与预算提醒" onClick={() => setShowDrawer(v => !v)}>
+            <SlidersHorizontal size={12} />
           </button>
           {api.siteUrl && (
             <button className="q-icon" title={`打开 ${api.providerName} 控制台/充值`} onClick={() => onOpenUrl(api.siteUrl)}>
@@ -93,43 +123,41 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
       <div className={`api-hero ${balTone}`}>
         <div className="api-hero-top">
           <span className="api-hero-lbl">
-            <Coins size={12} color="var(--emerald)" />
-            {bal !== null ? 'API 实时预估余额' : '今日 API 估算花费'}
+            {bal !== null ? <Coins size={12} color="var(--emerald)" /> : <ShieldCheck size={12} color="var(--emerald)" />}
+            {bal !== null ? 'API 实时预估余额' : '今日 API 本地推算花费'}
           </span>
           {bal !== null ? (
             <span className="q-sub tabular">校准 {fmtRelTime(api.balanceSyncedAt)}</span>
-          ) : !api.hasApiKey ? (
-            <button className="mini-pill on" onClick={() => setShowDrawer(true)}>
-              <KeyRound size={10} /> 绑定 Key 查余额
-            </button>
           ) : (
-            <span className="q-sub tabular">累计 {fmtUsd(api.totalCostUsd, 3)}</span>
+            <button className="mini-pill" onClick={() => setShowDrawer(v => !v)} title="点击切换币种、汇率或分组倍率">
+              1$ = ¥{effRate} · {api.effectiveGroupRatio}x
+            </button>
           )}
         </div>
         <div className="api-hero-val tabular">
           {bal !== null ? (
             <>
-              <span>${bal.toFixed(2)}<small>{bal.toFixed(4).slice(bal.toFixed(2).length)}</small></span>
-              {cnyRate > 0 && <span className="api-cny-pill">≈ ¥{(bal * cnyRate).toFixed(2)}</span>}
+              <span>{fmtMain(bal, 2)}</span>
+              {curMode === 'both' && <span className="api-cny-pill">≈ ${bal.toFixed(2)}</span>}
             </>
           ) : (
             <>
-              <span>${api.todayCostUsd.toFixed(3)}</span>
-              {cnyRate > 0 && <span className="api-cny-pill">≈ ¥{(api.todayCostUsd * cnyRate).toFixed(2)}</span>}
+              <span>{fmtMain(api.todayCostUsd, 3)}</span>
+              {curMode === 'both' && <span className="api-cny-pill">≈ ${api.todayCostUsd.toFixed(3)}</span>}
             </>
           )}
         </div>
         <div className="api-hero-foot tabular">
           <span>
             {bal !== null
-              ? `官方已用 ${fmtUsd(api.officialUsedUsd, 2)}${api.officialTotalUsd !== null ? ` / 总额 ${fmtUsd(api.officialTotalUsd, 2)}` : ''}`
-              : `本月 ${fmtUsd(api.monthCostUsd, 3)}${cnyText(api.monthCostUsd)} · 累计 ${api.totalRequests} 次调用`}
+              ? `官方已用 ${fmtMain(api.officialUsedUsd, 2)}${api.officialTotalUsd !== null ? ` / 总额 ${fmtMain(api.officialTotalUsd, 2)}` : ''}`
+              : `本月 ${fmtMain(api.monthCostUsd, 2)}${fmtAlt(api.monthCostUsd, 2)} · 今日 ${api.todayRequests} 次调用`}
           </span>
           <span>缓存命中 {Math.round(api.cacheHitRate * 100)}%</span>
         </div>
       </div>
 
-      {api.balanceError && api.hasApiKey && bal === null && (
+      {api.remoteBalanceEnabled && api.balanceError && bal === null && (
         <div className="alert-pill" style={{ fontSize: 10.5, padding: '6px 9px' }}>
           <AlertTriangle size={12} style={{ flexShrink: 0 }} />
           <span>余额接口返回：{api.balanceError}（仍正常按本地日志统计费用）</span>
@@ -138,9 +166,9 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
 
       <div className="api-kpi-row tabular">
         <div className="api-kpi">
-          <div className="kpi-k">今日花费</div>
-          <div className="api-kpi-v" style={{ color: 'var(--cyan)' }}>{fmtUsd(api.todayCostUsd, 3)}</div>
-          <div className="kpi-s">{cnyRate > 0 ? `≈ ¥${(api.todayCostUsd * cnyRate).toFixed(2)}` : `${api.todayRequests} 次请求`}</div>
+          <div className="kpi-k">{bal !== null ? '今日花费' : '本月累计'}</div>
+          <div className="api-kpi-v" style={{ color: 'var(--cyan)' }}>{fmtMain(bal !== null ? api.todayCostUsd : api.monthCostUsd, 2)}</div>
+          <div className="kpi-s">{bal !== null ? `${api.todayRequests} 次请求` : `累计 ${api.totalRequests} 次`}</div>
         </div>
         <div className="api-kpi">
           <div className="kpi-k">今日 Token</div>
@@ -157,22 +185,26 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
       {showDrawer && (
         <div className="api-drawer">
           <div className="form-row">
-            <span>API Key（本机加密）</span>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <input
-                type="password" className="inp" style={{ width: 128, fontSize: 11 }}
-                placeholder={api.hasApiKey ? '已配置，留空不变' : 'sk-...'}
-                value={keyDraft} onChange={e => setKeyDraft(e.target.value)}
-              />
-              <button className="mini-pill on" disabled={keyBusy} onClick={() => void saveKey()}>
-                {keyBusy ? '验证…' : '保存'}
-              </button>
-              {api.keySource === 'vault' && (
-                <button className="mini-pill" onClick={() => void onUnbindKey()}>清除</button>
-              )}
+            <span>显示货币</span>
+            <div style={{ display: 'flex', gap: 4 }}>
+              {([['cny', '¥ 人民币'], ['usd', '$ 美元'], ['both', '双币种']] as const).map(([m, label]) => (
+                <button key={m} type="button" className={`mini-pill ${curMode === m ? 'on' : ''}`} onClick={() => void onUpdateConfig({ codexApiCurrency: m })}>{label}</button>
+              ))}
             </div>
           </div>
-          {keyErr && <div className="q-err">{keyErr}</div>}
+          <div className="form-row">
+            <span>汇率 (1$ 额度 = ¥)</span>
+            <input
+              className="inp tabular" style={{ width: 96 }} placeholder={`自动 (${api.siteCnyRate > 0 ? api.siteCnyRate : 7.2})`}
+              value={rateDraft} onChange={e => setRateDraft(e.target.value)}
+              onBlur={() => {
+                const n = parseFloat(rateDraft);
+                const v = Number.isFinite(n) && n > 0 ? n : 0;
+                setRateDraft(v > 0 ? String(v) : '');
+                void onUpdateConfig({ codexApiCnyRate: v });
+              }}
+            />
+          </div>
           {api.availableGroups.length > 0 && (
             <div className="form-row">
               <span>中转站分组倍率</span>
@@ -194,7 +226,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
           <div className="form-row">
             <span>自定义倍率 (留空跟分组)</span>
             <input
-              className="inp tabular" style={{ width: 82 }} placeholder={String(api.effectiveGroupRatio)}
+              className="inp tabular" style={{ width: 96 }} placeholder={String(api.effectiveGroupRatio)}
               value={ratioDraft} onChange={e => setRatioDraft(e.target.value)}
               onBlur={() => {
                 const n = parseFloat(ratioDraft);
@@ -203,38 +235,64 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
             />
           </div>
           <div className="form-row">
-            <span>人民币折算 (1$ = ¥, 0仅美元)</span>
+            <span>今日花费预警 (¥, 0关闭)</span>
             <input
-              className="inp tabular" style={{ width: 82 }} value={rateDraft}
-              onChange={e => setRateDraft(e.target.value)}
+              className="inp tabular" style={{ width: 96 }} value={budgetDraft}
+              onChange={e => setBudgetDraft(e.target.value)}
               onBlur={() => {
-                const v = Math.max(0, parseFloat(rateDraft) || 0);
-                setRateDraft(String(v));
-                void onUpdateConfig({ codexApiCnyRate: v });
+                const v = Math.max(0, parseFloat(budgetDraft) || 0);
+                setBudgetDraft(String(v));
+                void onUpdateConfig({ codexApiDailyBudgetCny: v });
               }}
             />
           </div>
-          <div className="form-row">
-            <span>低余额预警阈值 ($)</span>
-            <input
-              className="inp tabular" style={{ width: 82 }} value={lowDraft}
-              onChange={e => setLowDraft(e.target.value)}
-              onBlur={() => {
-                const v = Math.max(0, parseFloat(lowDraft) || 0);
-                setLowDraft(String(v));
-                void onUpdateConfig({ codexApiLowBalanceUsd: v });
-              }}
-            />
+          <div className="form-row" style={{ borderTop: '1px solid var(--glass-border-soft)', marginTop: 3, paddingTop: 6 }}>
+            <span style={{ cursor: 'pointer', color: 'var(--text-3)', fontSize: 11 }} onClick={() => setShowRemoteAdv(v => !v)}>
+              {showRemoteAdv ? '▾ 隐藏：远程查官方余额（仅限自有 Key）' : '▸ 高级：远程查官方余额（默认关闭，不发 Key）'}
+            </span>
+          </div>
+          {showRemoteAdv && (
+            <>
+              <div className="form-row">
+                <span>启用 Key 查远程官方余额</span>
+                <button
+                  type="button" role="switch" aria-checked={Boolean(config.codexApiRemoteBalanceEnabled)}
+                  className={`ios-switch sm ${config.codexApiRemoteBalanceEnabled ? 'on' : ''}`}
+                  onClick={() => void onUpdateConfig({ codexApiRemoteBalanceEnabled: !config.codexApiRemoteBalanceEnabled })}
+                ><span className="ios-switch-thumb" /></button>
+              </div>
+              {config.codexApiRemoteBalanceEnabled && (
+                <>
+                  <div className="form-row">
+                    <span>自定义 API Key（加密存本地）</span>
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input type="password" className="inp" style={{ width: 112, fontSize: 11 }} placeholder={api.hasApiKey ? '已就绪' : 'sk-...'} value={keyDraft} onChange={e => setKeyDraft(e.target.value)} />
+                      <button className="mini-pill on" disabled={keyBusy} onClick={() => void saveKey()}>{keyBusy ? '验证…' : '保存'}</button>
+                      {api.keySource === 'vault' && <button className="mini-pill" onClick={() => void onUnbindKey()}>清除</button>}
+                    </div>
+                  </div>
+                  {keyErr && <div className="q-err">{keyErr}</div>}
+                  <div className="form-row">
+                    <span>远程低余额预警 ($)</span>
+                    <input className="inp tabular" style={{ width: 82 }} value={lowDraft} onChange={e => setLowDraft(e.target.value)} onBlur={() => { const v = Math.max(0, parseFloat(lowDraft) || 0); setLowDraft(String(v)); void onUpdateConfig({ codexApiLowBalanceUsd: v }); }} />
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          <div className="form-row" style={{ borderTop: '1px solid var(--glass-border-soft)', marginTop: 4, paddingTop: 6 }}>
+            <span style={{ color: 'var(--text-3)' }}>不需要按量 API 计费？</span>
+            <button type="button" className="mini-pill" onClick={() => void onUpdateConfig({ codexApiVisible: false })}>关闭并隐藏</button>
           </div>
         </div>
       )}
 
       <div className="q-chart-wrap">
         <div className="q-chart-head tabular">
-          <span>近 7 天 API 花费</span>
+          <span>近 7 天 API 推算花费</span>
           <span>
             {focusDay
-              ? `${focusDay.date.slice(5)} · ${fmtUsd(focusDay.costUsd, 3)}${cnyText(focusDay.costUsd)} (${focusDay.requests}次)`
+              ? `${focusDay.date.slice(5)} · ${fmtMain(focusDay.costUsd, 3)}${fmtAlt(focusDay.costUsd, 2)} (${focusDay.requests}次)`
               : '--'}
           </span>
         </div>
@@ -255,7 +313,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
       <div className="api-models">
         <div className="q-chart-head tabular" style={{ marginBottom: 4 }}>
           <span>分模型消耗（{api.scope === 'provider_only' ? '当前 API 渠道' : '全部本地会话'}）</span>
-          <span>累计 {fmtTokens(api.totalTokens)} · {fmtUsd(api.totalCostUsd, 3)}</span>
+          <span>累计 {fmtTokens(api.totalTokens)} · {fmtMain(api.totalCostUsd, 3)}</span>
         </div>
         {api.modelBreakdown.length === 0 ? (
           <div style={{ fontSize: 10.5, color: 'var(--text-3)', padding: '6px 0', textAlign: 'center', lineHeight: 1.5 }}>
@@ -274,7 +332,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                   </span>
                   <span style={{ color: 'var(--text-3)', fontSize: 10 }}>{m.requests}次 · {fmtTokens(m.totalTokens)} · 缓{hit}%</span>
                   <span style={{ color: 'var(--cyan)', fontWeight: 700, minWidth: 50, textAlign: 'right' }}>
-                    {fmtUsd(m.costUsd, 3)}
+                    {fmtMain(m.costUsd, 3)}
                   </span>
                 </div>
               );

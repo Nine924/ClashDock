@@ -1,3 +1,19 @@
+import type { CodexApiSnapshot, MonitorConfig } from '@shared/types';
+
+export function resolveApiCnyRate(cfg?: Partial<MonitorConfig> | null, api?: Partial<CodexApiSnapshot> | null): number {
+  const custom = Number(cfg?.codexApiCnyRate) || 0;
+  if (custom > 0) return custom;
+  const site = Number(api?.siteCnyRate) || 0;
+  if (site > 0) return site;
+  return 7.2;
+}
+
+export function fmtApiMoney(usd: number | null | undefined, cfg?: Partial<MonitorConfig> | null, api?: Partial<CodexApiSnapshot> | null, digits = 2): string {
+  if (usd === null || usd === undefined || !Number.isFinite(usd)) return '--';
+  if ((cfg?.codexApiCurrency || 'cny') === 'usd') return `$${usd.toFixed(digits)}`;
+  return `¥${(usd * resolveApiCnyRate(cfg, api)).toFixed(digits)}`;
+}
+
 export function fmtBytes(b: number): string {
   if (!Number.isFinite(b) || b <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

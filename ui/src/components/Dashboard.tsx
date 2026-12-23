@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronUp, CloudDownload, ExternalLink, Flame, Layers, M
 import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
 import { isQuotaProviderVisible } from '@shared/defaults';
 import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
-import { fmtBytes, fmtCny, fmtRelTime, fmtSpeed } from '../format';
+import { fmtApiMoney, fmtBytes, fmtCny, fmtRelTime, fmtSpeed } from '../format';
 import { ConnectionsTab } from './ConnectionsTab';
 import { HistoryBars } from './HistoryBars';
 import { HistoryTab } from './HistoryTab';
@@ -78,7 +78,7 @@ export function Dashboard(props: Props) {
   const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onBindCodexApiKey, onUnbindCodexApiKey, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota' | 'api'>(initialView || 'vpn');
   const hasQuotaView = (snap.aiQuota?.detectedApps?.length ?? 0) > 0;
-  const apiSnap = snap.aiQuota?.codexApi?.configured && (snap.config.codexApiVisible ?? true) ? snap.aiQuota.codexApi : null;
+  const apiSnap = snap.config.codexApiVisible ? (snap.aiQuota?.codexApi || null) : null;
   const modes = ['vpn', ...(hasQuotaView ? ['quota'] : []), ...(apiSnap ? ['api'] : [])] as Array<'vpn' | 'quota' | 'api'>;
   const curView = modes.includes(view) ? view : 'vpn';
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
@@ -274,7 +274,13 @@ export function Dashboard(props: Props) {
             {apiSnap && (
               <button className={`mode-btn ${curView === 'api' ? 'on' : ''}`} onClick={() => setView('api')}>
                 API 账单
-                <span className="mode-badge tabular">{apiSnap.estimatedBalanceUsd !== null ? `$${apiSnap.estimatedBalanceUsd.toFixed(2)}` : `今$${apiSnap.todayCostUsd.toFixed(2)}`}</span>
+                <span className="mode-badge tabular">
+                  {apiSnap.estimatedBalanceUsd !== null
+                    ? fmtApiMoney(apiSnap.estimatedBalanceUsd, snap.config, apiSnap, 2)
+                    : (apiSnap.configured || apiSnap.totalRequests > 0)
+                      ? `今${fmtApiMoney(apiSnap.todayCostUsd, snap.config, apiSnap, 2)}`
+                      : '待配置'}
+                </span>
               </button>
             )}
           </div>

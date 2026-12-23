@@ -100,7 +100,10 @@ export class AiQuotaEngine {
       if (det.antigravity) await this.refreshAntigravity(forceRefresh);
       else { this.desktopConnected = false; this.activeEmail = null; this.lastError = null; }
       if (det.codex) await this.refreshCodex(forceRefresh);
-      else { this.codexConnected = false; this.codexActiveEmail = null; this.codexLastError = null; }
+      else {
+        this.codexConnected = false; this.codexActiveEmail = null; this.codexLastError = null;
+        if (this.host.getConfig().codexApiVisible) await this.refreshCodexApi(forceRefresh);
+      }
       this.detectedApps = detectInstalledAiApps({ agyConnected: this.desktopConnected, codexConnected: this.codexConnected }).detected;
     } finally {
       this.syncing = false;
@@ -141,16 +144,29 @@ export class AiQuotaEngine {
     } catch (e: any) { this.desktopConnected = false; this.lastError = e?.message || '读取失败'; }
   }
 
-  private async refreshCodex(forceRefresh: boolean): Promise<void> {
+  async refreshCodexApi(forceRefresh = false): Promise<void> {
     const cfg = this.host.getConfig();
-    const proxyPort = this.host.getProxyPort();
-    const apiPromise = this.codexApi.refresh(cfg, forceRefresh, proxyPort).then(api => {
+    if (!cfg.codexApiVisible) return;
+    try {
+      const api = await this.codexApi.refresh(cfg, forceRefresh, this.host.getProxyPort());
+      const rate = cfg.codexApiCnyRate > 0 ? cfg.codexApiCnyRate : (api.siteCnyRate > 0 ? api.siteCnyRate : 7.2);
+      const budgetCny = Math.max(0, Number(cfg.codexApiDailyBudgetCny) || 0);
+      if (budgetCny > 0 && api.todayCostUsd * rate >= budgetCny) {
+        const spent = api.todayCostUsd * rate;
+        this.emitAlert('codex-api-daily-budget', spent >= budgetCny * 1.5 ? 'danger' : 'warn', '今日 Codex API 花费超预算', `本地推算今日已用 ¥${spent.toFixed(2)}（预算 ¥${budgetCny}）`);
+      }
       const low = Math.max(0, Number(cfg.codexApiLowBalanceUsd) || 0);
-      if (low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
+      if (cfg.codexApiRemoteBalanceEnabled && low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
         this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'Codex API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
       }
       this.host.onChanged();
-    }).catch(() => { /* ignore codex api errors */ });
+    } catch { /* ignore codex api errors */ }
+  }
+
+  private async refreshCodex(forceRefresh: boolean): Promise<void> {
+    const cfg = this.host.getConfig();
+    const proxyPort = this.host.getProxyPort();
+    const apiPromise = cfg.codexApiVisible ? this.refreshCodexApi(forceRefresh) : Promise.resolve();
     try {
       const res = await this.codexReader.readActiveQuota(forceRefresh, proxyPort);
       this.codexConnected = res.connected;
@@ -359,7 +375,7 @@ export class AiQuotaEngine {
       lastCheckedAt: Math.max(this.lastCheckedAt || 0, this.codexLastCheckedAt || 0) || null,
       lastError: this.lastError || this.codexLastError,
       accounts,
-      codexApi: (() => { const s = this.codexApi.getSnapshot(this.host.getConfig()); return s.configured ? s : null; })()
+      codexApi: this.host.getConfig().codexApiVisible ? this.codexApi.getSnapshot(this.host.getConfig()) : null
     };
   }
 }

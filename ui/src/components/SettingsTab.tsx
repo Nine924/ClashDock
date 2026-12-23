@@ -194,7 +194,7 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
           {(() => {
             const capItems = resolveCapsuleItems(config);
             const aiProvs = snap.aiQuota?.providers || [];
-            const hasCodexApi = Boolean(snap.aiQuota?.codexApi?.configured);
+            const hasCodexApi = Boolean(config.codexApiVisible && snap.aiQuota?.codexApi?.configured);
             const visibleCapToggles = CAPSULE_TOGGLE_ITEMS.filter(x => x.key !== 'codexApi' || hasCodexApi);
             const anyOff = visibleCapToggles.some(x => !capItems[x.key]) || aiProvs.some(p => !isQuotaCapsuleProviderVisible(config, p.provider));
             return (
@@ -248,6 +248,8 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
               </div>
             );
           })()}
+        </>
+      )}
           {(snap.aiQuota?.providers?.length || 0) > 0 && (
             <div className="form-row">
               <span>显示的 AI 额度</span>
@@ -268,12 +270,21 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
               </div>
             </div>
           )}
-          {snap.aiQuota?.codexApi?.configured && (
-            <div className="form-row">
-              <span>API 按量账单面板（与订阅额度独立）</span>
-              <button type="button" role="switch" aria-checked={config.codexApiVisible ?? true} className={`ios-switch sm ${(config.codexApiVisible ?? true) ? 'on' : ''}`} onClick={() => void onSave({ codexApiVisible: !(config.codexApiVisible ?? true) })}><span className="ios-switch-thumb" /></button>
-            </div>
-          )}
+          <div className="form-row">
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <span>AI 按量 API 计费监测（可选）</span>
+              <span style={{ fontSize: 10, color: 'var(--text-3)' }}>
+                {config.codexApiVisible
+                  ? (snap.aiQuota?.codexApi?.configured
+                    ? `已开启 · ${snap.aiQuota.codexApi.providerName}（纯本地估算）`
+                    : '已开启 · 未检测到按量 API 配置')
+                  : '已关闭 · 不显示 API 账单且零后台扫描'}
+              </span>
+            </span>
+            <button type="button" role="switch" aria-checked={Boolean(config.codexApiVisible)} className={`ios-switch sm ${config.codexApiVisible ? 'on' : ''}`} onClick={() => void onSave({ codexApiVisible: !config.codexApiVisible })}><span className="ios-switch-thumb" /></button>
+          </div>
+      {isDesktop && (
+        <>
           <div className="form-row">
             <span>缩小时始终置顶（小胶囊）</span>
             <button type="button" role="switch" aria-checked={config.capsuleAlwaysOnTop ?? true} className={`ios-switch sm ${(config.capsuleAlwaysOnTop ?? true) ? 'on' : ''}`} onClick={() => void onSave({ capsuleAlwaysOnTop: !(config.capsuleAlwaysOnTop ?? true) })}><span className="ios-switch-thumb" /></button>

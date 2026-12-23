@@ -67,12 +67,25 @@ async function fetchJsonSmart(urlStr: string, headers: Record<string, string>, p
   }
 }
 
-async function fetchRemoteBalance(origin: string, apiKey: string, proxyPort?: number): Promise<RemoteBalanceRes> {
+async function fetchRemoteBalance(origin: string, apiKey: string, quotaPerUnit = 500_000, proxyPort?: number): Promise<RemoteBalanceRes> {
   const hdr = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' };
   const now = new Date();
   const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   const end = todayKey(new Date(now.getTime() + 86_400_000));
   let lastErr = '';
+  try {
+    const tu = await fetchJsonSmart(`${origin}/api/usage/token/`, hdr, proxyPort);
+    const d = tu?.data;
+    if (d && (d.user_quota || Number.isFinite(Number(d.total_used)))) {
+      const unit = quotaPerUnit > 0 ? quotaPerUnit : 500_000;
+      const unlimited = Boolean(d.unlimited_quota);
+      const uAvail = Number(d.user_quota?.total_available);
+      const avail = unlimited ? (Number.isFinite(uAvail) ? uAvail / unit : null) : (Number.isFinite(Number(d.total_available)) ? Number(d.total_available) / unit : null);
+      const used = Number.isFinite(Number(d.total_used)) ? Number(d.total_used) / unit : null;
+      const granted = !unlimited && Number.isFinite(Number(d.total_granted)) && Number(d.total_granted) > 0 ? Number(d.total_granted) / unit : null;
+      if (avail !== null || used !== null) return { balanceUsd: avail, totalUsd: granted, usedUsd: used, error: null };
+    }
+  } catch (e: any) { lastErr = e?.message || ''; }
   try {
     const sub = await fetchJsonSmart(`${origin}/v1/dashboard/billing/subscription`, hdr, proxyPort);
     const hard = Number(sub?.hard_limit_usd ?? sub?.system_hard_limit_usd);
@@ -232,7 +245,7 @@ export class CodexApiMonitor {
   async refresh(monCfg: MonitorConfig, force = false, proxyPort?: number): Promise<CodexApiSnapshot> {
     this.parsedCfg = readCodexApiConfig();
     const c = this.parsedCfg;
-    const { key } = this.resolveKey(c);
+    const remoteEnabled = Boolean(monCfg.codexApiRemoteBalanceEnabled);
     const now = Date.now();
     this.scanSessions();
     if (c.origin && (force || !this.pricing || now - this.pricingAt > 30 * 60_000)) {
@@ -247,16 +260,23 @@ export class CodexApiMonitor {
         }
       } catch { /* fallback pricing stays active */ }
     }
-    if (c.origin && key && (force || !this.balanceAt || now - this.balanceAt > 120_000)) {
-      this.balance = await fetchRemoteBalance(c.origin, key, proxyPort);
-      this.balanceAt = now;
+    if (!remoteEnabled) {
+      this.balance = { balanceUsd: null, totalUsd: null, usedUsd: null, error: null };
+      this.balanceAt = 0;
+    } else if (c.origin) {
+      const { key } = this.resolveKey(c);
+      if (key && (force || !this.balanceAt || now - this.balanceAt > 120_000)) {
+        this.balance = await fetchRemoteBalance(c.origin, key, this.pricing?.quotaPerUnit || 500_000, proxyPort);
+        this.balanceAt = now;
+      }
     }
     return this.getSnapshot(monCfg);
   }
 
   getSnapshot(monCfg: MonitorConfig): CodexApiSnapshot {
     const c = this.parsedCfg;
-    const { key, source } = this.resolveKey(c);
+    const remoteEnabled = Boolean(monCfg.codexApiRemoteBalanceEnabled);
+    const { key, source } = remoteEnabled ? this.resolveKey(c) : { key: '', source: 'none' as const };
     const groups = this.pricing?.groups || [];
     const selGrp = groups.find(g => g.name === monCfg.codexApiGroup) || groups.find(g => g.name === 'default') || groups[0];
     const effectiveGroupRatio = (typeof monCfg.codexApiGroupRatio === 'number' && monCfg.codexApiGroupRatio > 0)
@@ -310,7 +330,7 @@ export class CodexApiMonitor {
       .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens)
       .slice(0, 8)
       .map(m => ({ ...m, costUsd: Number(m.costUsd.toFixed(5)) }));
-    const offBal = this.balance.balanceUsd;
+    const offBal = remoteEnabled ? this.balance.balanceUsd : null;
     const estBal = offBal !== null ? Math.max(0, Number((offBal - sinceBalCost).toFixed(4))) : null;
 
     return {
@@ -323,12 +343,14 @@ export class CodexApiMonitor {
       envKeyName: c.envKeyName,
       keySource: source,
       hasApiKey: Boolean(key),
+      remoteBalanceEnabled: remoteEnabled,
+      siteCnyRate: this.pricing?.siteCnyRate || 0,
       officialBalanceUsd: offBal !== null ? Number(offBal.toFixed(4)) : null,
-      officialTotalUsd: this.balance.totalUsd !== null ? Number(this.balance.totalUsd.toFixed(4)) : null,
-      officialUsedUsd: this.balance.usedUsd !== null ? Number(this.balance.usedUsd.toFixed(4)) : null,
+      officialTotalUsd: remoteEnabled && this.balance.totalUsd !== null ? Number(this.balance.totalUsd.toFixed(4)) : null,
+      officialUsedUsd: remoteEnabled && this.balance.usedUsd !== null ? Number(this.balance.usedUsd.toFixed(4)) : null,
       estimatedBalanceUsd: estBal,
-      balanceSyncedAt: this.balanceAt || null,
-      balanceError: this.balance.error,
+      balanceSyncedAt: remoteEnabled && this.balanceAt ? this.balanceAt : null,
+      balanceError: remoteEnabled ? this.balance.error : null,
       pricingSyncedAt: this.pricingAt || null,
       pricingCount: table.size,
       availableGroups: groups,

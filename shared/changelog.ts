@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.1';
+export const APP_VERSION = '2.4.2';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.2',
+    date: '2026-12-23',
+    headline: 'API 按量计费改为可选模块 & 纯本地人民币推算',
+    summary: '按量 API 计费默认关闭按需开启；开启后默认不发 Key，纯本地日志估算并主显示人民币 ¥。',
+    url: `${RELEASES_URL}/tag/v2.4.2`,
+    items: [
+      { tag: 'feat', title: 'AI 按量 API 计费改为可选开关', desc: '新安装默认关闭，可在「设置 → AI 按量 API 计费监测（可选）」随时开关；关闭后彻底隐藏面板与胶囊且零后台扫描。' },
+      { tag: 'feat', title: '默认纯本地零 Key 请求推算', desc: '关闭自动远端余额轮询，不携带 API Key 访问中转站，仅通过本机 Codex 会话日志与匿名公开价目表估算花费。' },
+      { tag: 'ui', title: '原生人民币 ¥ 主显示', desc: '小胶囊、顶部标签、今日/本月账单、7 天柱图与分模型明细全面支持 ¥ 人民币 / $ 美元 / 双币种切换，自动匹配站点汇率并可自定义。' },
+      { tag: 'feat', title: '本地今日花费预算提醒', desc: '新增纯本地今日 API 花费预算预警线；同时保留默认关闭的「远程官方余额同步」选项供自有 Key 用户按需开启。' }
+    ]
+  },
   {
     version: '2.4.1',
     date: '2026-12-23',

@@ -145,9 +145,12 @@ export interface MonitorConfig {
   quotaPrivacyMask: boolean;
   quotaManualRefreshEnabled: boolean;
   codexApiVisible: boolean;
+  codexApiRemoteBalanceEnabled: boolean;
+  codexApiCurrency: 'cny' | 'usd' | 'both';
   codexApiGroup: string;
   codexApiGroupRatio: number | null;
   codexApiCnyRate: number;
+  codexApiDailyBudgetCny: number;
   codexApiLowBalanceUsd: number;
   codexApiScope: 'provider_only' | 'all_sessions';
   lastSeenVersion: string;
@@ -296,6 +299,8 @@ export interface CodexApiSnapshot {
   envKeyName: string;
   keySource: 'none' | 'env' | 'auth' | 'vault';
   hasApiKey: boolean;
+  remoteBalanceEnabled: boolean;
+  siteCnyRate: number;
   officialBalanceUsd: number | null;
   officialTotalUsd: number | null;
   officialUsedUsd: number | null;

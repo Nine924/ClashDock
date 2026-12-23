@@ -399,7 +399,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
 
     engine.onSnapshot(snap => {
       const nextBadges = countVisibleCapsuleBadges(engine.getConfig(), snap);
-      const nextApiVis = Boolean(snap.aiQuota?.codexApi?.configured && (engine.getConfig().codexApiVisible ?? true));
+      const nextApiVis = Boolean(snap.aiQuota?.codexApi?.configured && engine.getConfig().codexApiVisible);
       if (nextBadges !== liveQuotaBadgeCount || nextApiVis !== liveCodexApiVisible) {
         liveQuotaBadgeCount = nextBadges;
         liveCodexApiVisible = nextApiVis;
@@ -449,7 +449,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
           liveMeasuredBaseW = null;
         }
         liveQuotaBadgeCount = countVisibleCapsuleBadges(engine.getConfig(), snap);
-        liveCodexApiVisible = Boolean(snap.aiQuota?.codexApi?.configured && (engine.getConfig().codexApiVisible ?? true));
+        liveCodexApiVisible = Boolean(snap.aiQuota?.codexApi?.configured && engine.getConfig().codexApiVisible);
         if (win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
           const forceDisp = patch.preferredDisplayId !== undefined ? patch.preferredDisplayId : undefined;

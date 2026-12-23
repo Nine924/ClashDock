@@ -15,6 +15,8 @@ export interface CodexModelRate {
 
 export interface ProviderPricingData {
   siteUrl: string;
+  siteCnyRate: number;
+  quotaPerUnit: number;
   groups: CodexApiGroupOption[];
   models: Map<string, CodexModelRate>;
 }
@@ -57,6 +59,8 @@ function parseTieredExpr(expr: string): CodexModelRate | null {
 export function parseNewApiPricing(pricingJson: any, statusJson: any, fallbackOrigin: string): ProviderPricingData {
   const sd = statusJson?.data || statusJson || {};
   const siteUrl = /^https?:\/\//i.test(String(sd.server_address || '')) ? String(sd.server_address).replace(/\/+$/, '') : fallbackOrigin;
+  const siteCnyRate = Number(sd.price) > 0 ? Number(sd.price) : 0;
+  const quotaPerUnit = Number(sd.quota_per_unit) > 0 ? Number(sd.quota_per_unit) : 500_000;
   const gr = pricingJson?.group_ratio || {};
   const ug = pricingJson?.usable_group || {};
   const groups: CodexApiGroupOption[] = Object.entries(gr)
@@ -80,7 +84,7 @@ export function parseNewApiPricing(pricingJson: any, statusJson: any, fallbackOr
     const cr = Number(row.cache_ratio) > 0 ? in1 * Number(row.cache_ratio) : in1 * 0.1;
     models.set(name, { inputPer1M: in1, outputPer1M: out1, cacheReadPer1M: cr, cacheWritePer1M: in1 });
   }
-  return { siteUrl, groups, models };
+  return { siteUrl, siteCnyRate, quotaPerUnit, groups, models };
 }
 
 export function lookupCodexModelRate(model: string, table: Map<string, CodexModelRate>): CodexModelRate {

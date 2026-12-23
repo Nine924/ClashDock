@@ -307,8 +307,10 @@ export class BillingMeterEngine {
     if (clean.customSubUrl === '***configured***') delete clean.customSubUrl;
     if (clean.customApiSecret === '***') delete clean.customApiSecret;
     const prevInterval = this.config.syncIntervalMin;
+    const prevApiOn = Boolean(this.config.codexApiVisible);
     this.config = { ...this.config, ...clean };
     this.store.saveConfig(this.config);
+    if (clean.codexApiVisible === true && !prevApiOn) void this.quotaEngine.refreshCodexApi(true);
     if (clean.syncIntervalMin && clean.syncIntervalMin !== prevInterval) this.resetSyncTimer();
     if (clean.customApiUrl !== undefined || clean.customApiSecret !== undefined) this.endpoint = null;
     if (clean.customKernelPath !== undefined) this.lastKernelTry = 0;
