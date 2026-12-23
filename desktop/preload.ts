@@ -30,6 +30,8 @@ export interface DesktopBridge {
   bindManualQuotaCred: (email: string, rawJson: string) => Promise<MonitorSnapshot>;
   unbindManualQuotaCred: (email: string) => Promise<MonitorSnapshot>;
   manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
+  bindCodexApiKey: (apiKey: string) => Promise<MonitorSnapshot>;
+  unbindCodexApiKey: () => Promise<MonitorSnapshot>;
   openRecharge: () => Promise<void>;
   openExternalUrl: (url: string) => Promise<void>;
   getUpdateInfo: () => Promise<UpdateInfo>;
@@ -87,6 +89,8 @@ const bridge: DesktopBridge = {
   bindManualQuotaCred: (email, rawJson) => ipcRenderer.invoke('quota:bind-manual', { email, rawJson }),
   unbindManualQuotaCred: (email) => ipcRenderer.invoke('quota:unbind-manual', email),
   manualRefreshQuotaAccount: (email) => ipcRenderer.invoke('quota:manual-refresh', email),
+  bindCodexApiKey: (apiKey) => ipcRenderer.invoke('quota:bind-codex-api', apiKey),
+  unbindCodexApiKey: () => ipcRenderer.invoke('quota:unbind-codex-api'),
   openRecharge: () => ipcRenderer.invoke('app:open-recharge'),
   openExternalUrl: (url) => ipcRenderer.invoke('app:open-url', url),
   getUpdateInfo: () => ipcRenderer.invoke('app:update-info'),

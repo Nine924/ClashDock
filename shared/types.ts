@@ -12,6 +12,7 @@ export interface CapsuleItemsConfig {
   price: boolean;
   delay: boolean;
   syncBtn: boolean;
+  codexApi: boolean;
 }
 
 export interface DisplayOption {
@@ -143,6 +144,11 @@ export interface MonitorConfig {
   quotaNotifyReset: boolean;
   quotaPrivacyMask: boolean;
   quotaManualRefreshEnabled: boolean;
+  codexApiGroup: string;
+  codexApiGroupRatio: number | null;
+  codexApiCnyRate: number;
+  codexApiLowBalanceUsd: number;
+  codexApiScope: 'provider_only' | 'all_sessions';
   lastSeenVersion: string;
 }
 
@@ -254,6 +260,69 @@ export interface AiAccountQuota {
   daily7d: AiQuotaDailyStat[];
 }
 
+export interface CodexApiModelStat {
+  model: string;
+  requests: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  totalTokens: number;
+  costUsd: number;
+}
+
+export interface CodexApiDailyStat {
+  date: string;
+  requests: number;
+  totalTokens: number;
+  costUsd: number;
+}
+
+export interface CodexApiGroupOption {
+  name: string;
+  ratio: number;
+  desc?: string;
+}
+
+export interface CodexApiSnapshot {
+  configured: boolean;
+  providerId: string;
+  providerName: string;
+  baseUrl: string;
+  siteUrl: string;
+  activeModel: string;
+  envKeyName: string;
+  keySource: 'none' | 'env' | 'auth' | 'vault';
+  hasApiKey: boolean;
+  officialBalanceUsd: number | null;
+  officialTotalUsd: number | null;
+  officialUsedUsd: number | null;
+  estimatedBalanceUsd: number | null;
+  balanceSyncedAt: number | null;
+  balanceError: string | null;
+  pricingSyncedAt: number | null;
+  pricingCount: number;
+  availableGroups: CodexApiGroupOption[];
+  effectiveGroup: string;
+  effectiveGroupRatio: number;
+  scope: 'provider_only' | 'all_sessions';
+  todayCostUsd: number;
+  todayTokens: number;
+  todayRequests: number;
+  monthCostUsd: number;
+  monthTokens: number;
+  totalCostUsd: number;
+  totalTokens: number;
+  totalRequests: number;
+  cacheHitRate: number;
+  reasoningShare: number;
+  daily7d: CodexApiDailyStat[];
+  modelBreakdown: CodexApiModelStat[];
+  lastTurnAt: number | null;
+  lastError: string | null;
+}
+
 export interface AiQuotaSnapshot {
   detectedApps: AiProvider[];
   providers: AiProviderStatus[];
@@ -263,6 +332,7 @@ export interface AiQuotaSnapshot {
   lastCheckedAt: number | null;
   lastError: string | null;
   accounts: AiAccountQuota[];
+  codexApi?: CodexApiSnapshot | null;
 }
 
 export interface MonitorSnapshot {

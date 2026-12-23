@@ -8,7 +8,8 @@ export const DEFAULT_CAPSULE_ITEMS: CapsuleItemsConfig = {
   region: true,
   price: true,
   delay: true,
-  syncBtn: true
+  syncBtn: true,
+  codexApi: true
 };
 
 export const DAEMON_PORT = 17890;
@@ -65,6 +66,11 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   quotaNotifyReset: true,
   quotaPrivacyMask: false,
   quotaManualRefreshEnabled: false,
+  codexApiGroup: '',
+  codexApiGroupRatio: null,
+  codexApiCnyRate: 0,
+  codexApiLowBalanceUsd: 2,
+  codexApiScope: 'provider_only',
   lastSeenVersion: ''
 };
 
@@ -84,11 +90,12 @@ export function resolveCapsuleItems(cfg?: Partial<MonitorConfig> | null): Capsul
   return { ...DEFAULT_CAPSULE_ITEMS, ...(cfg?.capsuleItems || {}) };
 }
 
-export function estimateCapsuleBaseW(cfg: MonitorConfig, visibleQuotaBadges: number): number {
+export function estimateCapsuleBaseW(cfg: MonitorConfig, visibleQuotaBadges: number, showCodexApi = false): number {
   const it = resolveCapsuleItems(cfg);
   const qCount = (cfg.showCapsuleQuotaBadge ?? true) ? Math.max(0, Math.min(2, visibleQuotaBadges)) : 0;
+  const apiOn = showCodexApi && it.codexApi;
   const hasLeft = it.proxyDot || it.balance || cfg.theme === 'asuka';
-  const hasRight = it.todayCost || it.speed || it.region || it.price || it.delay || qCount > 0;
+  const hasRight = it.todayCost || it.speed || it.region || it.price || it.delay || qCount > 0 || apiOn;
   let w = 56;
   if (it.proxyDot) w += 20;
   if (cfg.theme === 'asuka') w += 24;
@@ -100,6 +107,7 @@ export function estimateCapsuleBaseW(cfg: MonitorConfig, visibleQuotaBadges: num
   if (it.price) w += 68;
   if (it.delay) w += 54;
   if (qCount > 0) w += qCount * 68;
+  if (apiOn) w += 82;
   if (it.syncBtn) w += 34;
   return Math.max(82, w);
 }

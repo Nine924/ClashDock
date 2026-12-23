@@ -1,6 +1,7 @@
 import type { AiAccountQuota, AiProvider, AiProviderStatus, AiQuotaPool, AiQuotaSnapshot, AlertItem, MonitorConfig } from '../../shared/types';
 import type { LedgerStore, StoredQuotaAccount } from '../store';
 import { detectInstalledAiApps } from './app-detect';
+import { CodexApiMonitor } from './codex-api';
 import { CodexQuotaReader, codexWindowShortLabel } from './codex-reader';
 import { computeQuotaForecast, DEFAULT_CALIBRATION, pickGeminiBottleneck, updateCalibration, type CalibrationState } from './estimator';
 import { LocalQuotaReader } from './local-reader';
@@ -31,6 +32,7 @@ export class AiQuotaEngine {
   private readonly host: QuotaEngineHost;
   private readonly reader = new LocalQuotaReader();
   private readonly codexReader = new CodexQuotaReader();
+  private readonly codexApi: CodexApiMonitor;
   private readonly vault: ManualCredVault;
   private timer: NodeJS.Timeout | null = null;
   private detectedApps: AiProvider[] = detectInstalledAiApps().detected;
@@ -50,6 +52,7 @@ export class AiQuotaEngine {
   constructor(store: LedgerStore, host: QuotaEngineHost) {
     this.qStore = new QuotaFileStore(store.getDataDirPath());
     this.host = host;
+    this.codexApi = new CodexApiMonitor(store.getDataDirPath());
     this.vault = new ManualCredVault(store.getDataDirPath());
   }
 
@@ -139,8 +142,18 @@ export class AiQuotaEngine {
   }
 
   private async refreshCodex(forceRefresh: boolean): Promise<void> {
+    const cfg = this.host.getConfig();
+    const proxyPort = this.host.getProxyPort();
+    const apiPromise = this.codexApi.refresh(cfg, forceRefresh, proxyPort).then(api => {
+      if (api.configured && !this.codexConnected) this.codexConnected = true;
+      const low = Math.max(0, Number(cfg.codexApiLowBalanceUsd) || 0);
+      if (low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
+        this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'Codex API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
+      }
+      this.host.onChanged();
+    }).catch(() => { /* ignore codex api errors */ });
     try {
-      const res = await this.codexReader.readActiveQuota(forceRefresh, this.host.getProxyPort());
+      const res = await this.codexReader.readActiveQuota(forceRefresh, proxyPort);
       this.codexConnected = res.connected;
       this.codexLastCheckedAt = Date.now();
       this.codexLastError = res.error;
@@ -163,6 +176,8 @@ export class AiQuotaEngine {
         this.checkLowQuotaAlert(row);
       } else { this.codexActiveEmail = null; }
     } catch (e: any) { this.codexConnected = false; this.codexLastError = e?.message || 'Codex 读取失败'; }
+    await apiPromise;
+    if (this.codexApi.getSnapshot(cfg).configured && !this.codexConnected) this.codexConnected = true;
   }
 
   private emitAlert(id: string, level: AlertItem['level'], title: string, message: string, cooldownMs = 15 * 60_000): void {
@@ -264,6 +279,19 @@ export class AiQuotaEngine {
     return this.getSnapshot();
   }
 
+  async bindCodexApiKey(apiKey: string): Promise<AiQuotaSnapshot> {
+    this.codexApi.bindApiKey(apiKey);
+    await this.codexApi.refresh(this.host.getConfig(), true, this.host.getProxyPort());
+    this.host.onChanged();
+    return this.getSnapshot();
+  }
+
+  unbindCodexApiKey(): AiQuotaSnapshot {
+    this.codexApi.unbindApiKey();
+    this.host.onChanged();
+    return this.getSnapshot();
+  }
+
   async manualRefreshAccount(email: string): Promise<AiQuotaSnapshot> {
     if (!this.host.getConfig().quotaManualRefreshEnabled) {
       throw new Error('请先在额度设置中显式开启“单号手动刷新”高级开关');
@@ -332,7 +360,8 @@ export class AiQuotaEngine {
       syncing: this.syncing,
       lastCheckedAt: Math.max(this.lastCheckedAt || 0, this.codexLastCheckedAt || 0) || null,
       lastError: this.lastError || this.codexLastError,
-      accounts
+      accounts,
+      codexApi: detSet.has('codex') ? this.codexApi.getSnapshot(this.host.getConfig()) : null
     };
   }
 }

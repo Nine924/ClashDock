@@ -34,6 +34,7 @@ let expanded = false;
 let liveCapsuleScale: number | null = null;
 let liveMeasuredBaseW: number | null = null;
 let liveQuotaBadgeCount = 0;
+let liveCodexApiVisible = false;
 let savePosTimer: NodeJS.Timeout | null = null;
 let lastIgnoreMouse: boolean | null = null;
 let dragAnchor: { cx: number; cy: number; wx: number; wy: number; w: number; h: number; dispId: number } | null = null;
@@ -53,7 +54,7 @@ function countVisibleCapsuleBadges(cfg: MonitorConfig, snap?: MonitorSnapshot): 
 }
 
 function capsuleBaseW(cfg: MonitorConfig): number {
-  return liveMeasuredBaseW ?? estimateCapsuleBaseW(cfg, liveQuotaBadgeCount);
+  return liveMeasuredBaseW ?? estimateCapsuleBaseW(cfg, liveQuotaBadgeCount, liveCodexApiVisible);
 }
 
 function capsuleWindowSize(cfg: MonitorConfig) {
@@ -196,7 +197,8 @@ function openChangelogPanel() {
 
 function openSafeExternalUrl(raw: string) {
   const url = String(raw || '').trim();
-  if (/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(url)) {
+  const apiSite = engine?.getSnapshot(true)?.aiQuota?.codexApi?.siteUrl || '';
+  if (/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(url) || (apiSite && url.startsWith(apiSite) && /^https?:\/\//i.test(url))) {
     void shell.openExternal(url);
   }
 }
@@ -397,8 +399,10 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
 
     engine.onSnapshot(snap => {
       const nextBadges = countVisibleCapsuleBadges(engine.getConfig(), snap);
-      if (nextBadges !== liveQuotaBadgeCount) {
+      const nextApiVis = Boolean(snap.aiQuota?.codexApi?.configured);
+      if (nextBadges !== liveQuotaBadgeCount || nextApiVis !== liveCodexApiVisible) {
         liveQuotaBadgeCount = nextBadges;
+        liveCodexApiVisible = nextApiVis;
         liveMeasuredBaseW = null;
         if (!expanded && win && !win.isDestroyed()) {
           const [cx, cy] = win.getPosition();
@@ -481,6 +485,8 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.handle('quota:bind-manual', (_e, p: { email: string; rawJson: string }) => engine.bindManualQuotaCred(p.email, p.rawJson));
     ipcMain.handle('quota:unbind-manual', (_e, email: string) => engine.unbindManualQuotaCred(email));
     ipcMain.handle('quota:manual-refresh', (_e, email: string) => engine.manualRefreshQuotaAccount(email));
+    ipcMain.handle('quota:bind-codex-api', (_e, apiKey: string) => engine.bindCodexApiKey(apiKey));
+    ipcMain.handle('quota:unbind-codex-api', () => engine.unbindCodexApiKey());
     ipcMain.handle('app:open-recharge', () => openRechargePage());
     ipcMain.handle('app:open-url', (_e, url: string) => openSafeExternalUrl(url));
     ipcMain.handle('app:update-info', () => updater.getInfo());

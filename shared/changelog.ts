@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.3.5';
+export const APP_VERSION = '2.4.0';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.0',
+    date: '2026-12-23',
+    headline: 'Codex 按量付费 API 监控 & 实时消费统计',
+    summary: '自动识别 Codex 自定义付费 API，同步中转站余额与逐次 Token 账单。',
+    url: `${RELEASES_URL}/tag/v2.4.0`,
+    items: [
+      { tag: 'feat', title: '自动识别 Codex 付费 API 渠道', desc: '自动解析 ~/.codex/config.toml 与公开定价表（支持 NewAPI/OneAPI 阶梯价与分组倍率），无需手填模型单价。' },
+      { tag: 'feat', title: '本地会话 Token 与分模型账单', desc: '增量读取 Codex 会话日志，实时统计今日/本月花费、缓存命中率、推理占比、近 7 日趋势与各模型消耗。' },
+      { tag: 'feat', title: 'API Key 本地加密同步官方余额', desc: '自动读取环境变量或本机加密绑定 API Key，同步官方余额、支持人民币汇率折算与低余额预警。' },
+      { tag: 'ui', title: '小胶囊新增可开关 API 账单徽章', desc: '在桌面小胶囊一眼查看 API 余额或今日花费，支持在「小胶囊显示项」中独立开关。' }
+    ]
+  },
   {
     version: '2.3.5',
     date: '2026-12-22',

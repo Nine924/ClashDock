@@ -136,6 +136,8 @@ function McpMonitorApp() {
       onBindManualQuotaCred={(email, rawJson) => callTool('app_quota_action', { action: 'bind_manual', payload: { email, rawJson } })}
       onUnbindManualQuotaCred={(email) => callTool('app_quota_action', { action: 'unbind_manual', payload: { email } })}
       onManualRefreshQuotaAccount={(email) => callTool('app_quota_action', { action: 'manual_refresh', payload: { email } })}
+      onBindCodexApiKey={(apiKey) => callTool('app_quota_action', { action: 'bind_codex_api', payload: { apiKey } })}
+      onUnbindCodexApiKey={() => callTool('app_quota_action', { action: 'unbind_codex_api' })}
       onOpenRecharge={() => {
         const raw = (snap.config.rechargeUrl || '').trim();
         if (!raw) return;

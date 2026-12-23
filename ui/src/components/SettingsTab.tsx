@@ -11,7 +11,8 @@ const CAPSULE_TOGGLE_ITEMS: Array<{ key: keyof CapsuleItemsConfig; label: string
   { key: 'region', label: '节点地区' },
   { key: 'price', label: '节点单价' },
   { key: 'delay', label: '延迟' },
-  { key: 'syncBtn', label: '同步键' }
+  { key: 'syncBtn', label: '同步键' },
+  { key: 'codexApi', label: 'API 账单' }
 ];
 
 interface Props {
@@ -193,7 +194,9 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
           {(() => {
             const capItems = resolveCapsuleItems(config);
             const aiProvs = snap.aiQuota?.providers || [];
-            const anyOff = CAPSULE_TOGGLE_ITEMS.some(x => !capItems[x.key]) || aiProvs.some(p => !isQuotaCapsuleProviderVisible(config, p.provider));
+            const hasCodexApi = Boolean(snap.aiQuota?.codexApi?.configured);
+            const visibleCapToggles = CAPSULE_TOGGLE_ITEMS.filter(x => x.key !== 'codexApi' || hasCodexApi);
+            const anyOff = visibleCapToggles.some(x => !capItems[x.key]) || aiProvs.some(p => !isQuotaCapsuleProviderVisible(config, p.provider));
             return (
               <div className="cap-toggle-box">
                 <div className="cap-toggle-head">
@@ -211,7 +214,7 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
                   )}
                 </div>
                 <div className="cap-toggle-grid">
-                  {CAPSULE_TOGGLE_ITEMS.map(item => {
+                  {visibleCapToggles.map(item => {
                     const on = capItems[item.key];
                     return (
                       <button

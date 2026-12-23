@@ -57,6 +57,8 @@ interface Props {
   onBindManualQuotaCred: (email: string, rawJson: string) => Promise<void>;
   onUnbindManualQuotaCred: (email: string) => Promise<void>;
   onManualRefreshQuotaAccount: (email: string) => Promise<void>;
+  onBindCodexApiKey?: (apiKey: string) => Promise<void>;
+  onUnbindCodexApiKey?: () => Promise<void>;
   onOpenRecharge: () => void;
   updateInfo?: UpdateInfo;
   openChangelogReq?: boolean;
@@ -72,7 +74,7 @@ interface Props {
 }
 
 export function Dashboard(props: Props) {
-  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
+  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onBindCodexApiKey, onUnbindCodexApiKey, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota'>(initialView || 'vpn');
   const [tab, setTab] = useState<'overview' | 'nodes' | 'conns' | 'history' | 'settings'>('overview');
   const [showChangelog, setShowChangelog] = useState(false);
@@ -275,6 +277,9 @@ export function Dashboard(props: Props) {
               onBindManualCred={onBindManualQuotaCred}
               onUnbindManualCred={onUnbindManualQuotaCred}
               onManualRefreshAccount={onManualRefreshQuotaAccount}
+              onBindCodexApiKey={onBindCodexApiKey}
+              onUnbindCodexApiKey={onUnbindCodexApiKey}
+              onOpenUrl={onOpenUrl}
             />
           ) : (
             <>

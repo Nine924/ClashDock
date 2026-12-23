@@ -37,6 +37,8 @@ declare global {
       bindManualQuotaCred: (email: string, rawJson: string) => Promise<MonitorSnapshot>;
       unbindManualQuotaCred: (email: string) => Promise<MonitorSnapshot>;
       manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
+      bindCodexApiKey: (apiKey: string) => Promise<MonitorSnapshot>;
+      unbindCodexApiKey: () => Promise<MonitorSnapshot>;
       openRecharge: () => Promise<void>;
       openExternalUrl: (url: string) => Promise<void>;
       getUpdateInfo: () => Promise<UpdateInfo>;
@@ -205,6 +207,8 @@ function DesktopApp() {
       onBindManualQuotaCred={async (email, rawJson) => { await window.vpnBridge?.bindManualQuotaCred(email, rawJson); }}
       onUnbindManualQuotaCred={async (email) => { await window.vpnBridge?.unbindManualQuotaCred(email); }}
       onManualRefreshQuotaAccount={async (email) => { await window.vpnBridge?.manualRefreshQuotaAccount(email); }}
+      onBindCodexApiKey={async (k) => { await window.vpnBridge?.bindCodexApiKey(k); }}
+      onUnbindCodexApiKey={async () => { await window.vpnBridge?.unbindCodexApiKey(); }}
       onOpenRecharge={() => void window.vpnBridge?.openRecharge()}
       updateInfo={updateInfo}
       openChangelogReq={openChangelogReq}

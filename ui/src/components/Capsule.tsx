@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RefreshCw } from 'lucide-react';
-import { isQuotaCapsuleProviderVisible, resolveCapsuleItems } from '@shared/defaults';
+import { isQuotaCapsuleProviderVisible, isQuotaProviderVisible, resolveCapsuleItems } from '@shared/defaults';
 import type { MonitorSnapshot } from '@shared/types';
 import { parseNodeRegion } from '@shared/region';
 import { fmtCny, fmtSpeed } from '../format';
@@ -152,8 +152,14 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
     e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
   };
 
+  const codexApi = snap.aiQuota?.codexApi?.configured ? snap.aiQuota.codexApi : null;
+  const showCodexApiPill = Boolean(codexApi && items.codexApi && isQuotaProviderVisible(snap.config, 'codex'));
+  const apiLow = Math.max(0, Number(snap.config.codexApiLowBalanceUsd) || 2);
+  const apiBal = codexApi?.estimatedBalanceUsd ?? null;
+  const apiTone = apiBal === null ? '' : apiBal <= apiLow * 0.35 ? 'danger' : apiBal <= apiLow ? 'warn' : 'ok';
+  const apiCnyRate = Math.max(0, Number(snap.config.codexApiCnyRate) || 0);
   const hasLeft = items.proxyDot || items.balance || theme === 'asuka';
-  const hasRight = items.todayCost || items.speed || items.region || items.price || items.delay || quotaBadges.length > 0;
+  const hasRight = items.todayCost || items.speed || items.region || items.price || items.delay || quotaBadges.length > 0 || showCodexApiPill;
 
   return (
     <div className={`capsule-wrap ${island ? 'island' : ''} ${autoHide ? 'autohide' : ''}`}>
@@ -227,6 +233,16 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
               }}
             >
               {snap.currentNodeDelayMs === -1 ? '超时' : snap.currentNodeDelayMs ? `${snap.currentNodeDelayMs}ms` : '--'}
+            </button>
+          )}
+          {showCodexApiPill && codexApi && (
+            <button
+              onClick={e => { e.stopPropagation(); (onExpandQuota || onExpand)(); }}
+              className={`cap-api-pill tabular ${apiTone}`}
+              title={`${codexApi.providerName} (${codexApi.activeModel || 'API'})\n${apiBal !== null ? `预估余额：$${apiBal.toFixed(3)}${apiCnyRate > 0 ? ` (≈ ¥${(apiBal * apiCnyRate).toFixed(2)})` : ''}\n` : ''}今日花费：$${codexApi.todayCostUsd.toFixed(3)}${apiCnyRate > 0 ? ` (≈ ¥${(codexApi.todayCostUsd * apiCnyRate).toFixed(2)})` : ''} · ${codexApi.todayRequests}次\n点击展开查看 Codex API 完整账单`}
+            >
+              <span className="cap-api-tag">API</span>
+              <span>{apiBal !== null ? `$${apiBal.toFixed(2)}` : `今$${codexApi.todayCostUsd.toFixed(2)}`}</span>
             </button>
           )}
           {quotaBadges.map(b => {

@@ -1049,6 +1049,14 @@ export class BillingMeterEngine {
     await this.quotaEngine.manualRefreshAccount(email);
     return this.getSnapshot(true);
   }
+  async bindCodexApiKey(apiKey: string): Promise<MonitorSnapshot> {
+    await this.quotaEngine.bindCodexApiKey(apiKey);
+    return this.getSnapshot(true);
+  }
+  unbindCodexApiKey(): MonitorSnapshot {
+    this.quotaEngine.unbindCodexApiKey();
+    return this.getSnapshot(true);
+  }
 
   private emit(): void {
     const snap = this.getSnapshot(true);
