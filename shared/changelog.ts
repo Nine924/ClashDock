@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.3';
+export const APP_VERSION = '2.4.4';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.4',
+    date: '2026-12-24',
+    headline: '可选更新 · 接入 DeepSeek Harness 按量 API 账单',
+    summary: '按需更新：主要面向在 DeepSeek Harness 中接入第三方按量 API 的用户；未在 DSH 使用按量 API 的用户可按需跳过，基础梯子监控与订阅额度与 v2.4.3 一致。',
+    url: `${RELEASES_URL}/tag/v2.4.4`,
+    items: [
+      { tag: 'feat', title: '可选功能：仅按需更新', desc: '仅针对在 DeepSeek Harness (DSH) 中接入按量付费 API 的用户增强；未开启 API 账单或未安装 DSH 时完全零扫描、零开销。' },
+      { tag: 'feat', title: '接入 DeepSeek Harness 会话计费', desc: '自动识别 ~/.dsh 自定义 API 渠道并增量解析 Zstd 会话日志，与同源 Codex 渠道自动合并计费，支持纯 DSH 独立使用。' },
+      { tag: 'feat', title: '按模型自动匹配分组倍率', desc: '解析中转站公开定价的可用分组，多模型共享同一 Key 时可按模型自动套用各自倍率，并补充 Gemini / Claude / DeepSeek 参考单价。' },
+      { tag: 'ui', title: 'API 账单新增双端来源拆分与筛选', desc: '卡片新增 Codex / DSH 来源徽章、分端统计条（点击可按端筛选模型明细）以及抽屉内 DSH 渠道独立选择项。' }
+    ]
+  },
   {
     version: '2.4.3',
     date: '2026-12-23',

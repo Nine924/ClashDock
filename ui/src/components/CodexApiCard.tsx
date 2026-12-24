@@ -35,6 +35,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
   const [budgetDraft, setBudgetDraft] = useState(String(config.codexApiDailyBudgetCny || 0));
   const [lowDraft, setLowDraft] = useState(String(config.codexApiLowBalanceUsd ?? 2));
   const [hoverDay, setHoverDay] = useState<number | null>(null);
+  const [srcFilter, setSrcFilter] = useState<'all' | 'codex' | 'dsh'>('all');
 
   useEffect(() => { setRatioDraft(config.codexApiGroupRatio != null ? String(config.codexApiGroupRatio) : ''); }, [config.codexApiGroupRatio]);
   useEffect(() => { setRateDraft(config.codexApiCnyRate > 0 ? String(config.codexApiCnyRate) : ''); }, [config.codexApiCnyRate]);
@@ -46,7 +47,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
         <ShieldCheck size={24} color="var(--emerald)" />
         <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-1)' }}>暂未检测到按量付费 API 配置</div>
         <div style={{ fontSize: 11, color: 'var(--text-3)', lineHeight: 1.55 }}>
-          在 <code style={{ fontFamily: 'monospace' }}>~/.codex/config.toml</code> 配置自定义第三方 <code style={{ fontFamily: 'monospace' }}>base_url</code> 后会自动识别并纯本地推算花费（零 Key 请求）。如果你没有使用按量付费 AI，可直接关闭此功能。
+          在 <code style={{ fontFamily: 'monospace' }}>~/.codex/config.toml</code> 或 DeepSeek Harness（<code style={{ fontFamily: 'monospace' }}>~/.dsh</code>）配置第三方按量 API 后会自动识别并纯本地推算花费（零 Key 请求）。如无需此功能可直接关闭。
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
           <button type="button" className="mini-pill" onClick={() => void onUpdateConfig({ codexApiScope: 'all_sessions' })}>预览全部本地会话</button>
@@ -91,6 +92,9 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               <span className="q-prov api">API 按量</span>
               <span className="q-name" title={api.baseUrl}>{api.providerName}</span>
+              {(api.sources || []).map(s => (
+                <span key={s.id} className={`api-src-tag ${s.id}`} title={`${s.label} · 渠道 ${s.providerName || s.providerId}`}>{s.shortLabel}</span>
+              ))}
               {api.activeModel && <span className="q-tier pro">{api.activeModel}</span>}
             </div>
             <div className="q-sub tabular">
@@ -130,7 +134,7 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
             <span className="q-sub tabular">校准 {fmtRelTime(api.balanceSyncedAt)}</span>
           ) : (
             <button className="mini-pill" onClick={() => setShowDrawer(v => !v)} title="点击切换币种、汇率或分组倍率">
-              1$ = ¥{effRate} · {api.effectiveGroupRatio}x
+              1$ = ¥{effRate} · {api.autoGroupMode ? '按模型分组' : `${api.effectiveGroupRatio}x`}
             </button>
           )}
         </div>
@@ -177,10 +181,35 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
         </div>
         <div className="api-kpi" onClick={() => setShowDrawer(v => !v)} style={{ cursor: 'pointer' }} title="点击调整分组倍率或汇率">
           <div className="kpi-k">计费倍率</div>
-          <div className="api-kpi-v" style={{ color: 'var(--emerald)' }}>{api.effectiveGroupRatio}x</div>
+          <div className="api-kpi-v" style={{ color: 'var(--emerald)' }}>{api.autoGroupMode ? '按模型' : `${api.effectiveGroupRatio}x`}</div>
           <div className="kpi-s" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{api.effectiveGroup}</div>
         </div>
       </div>
+
+      {(api.sources?.length || 0) > 1 && (
+        <div className="api-src-row tabular">
+          {api.sources!.map(s => {
+            const active = srcFilter === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={`api-src-chip ${active ? 'on' : ''}`}
+                title={`点击${active ? '取消筛选' : `仅查看 ${s.label} 模型明细`}（渠道：${s.providerName || s.providerId}）`}
+                onClick={() => setSrcFilter(active ? 'all' : s.id)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                  <span className={`api-src-tag ${s.id}`}>{s.shortLabel}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-1)' }}>今 {fmtMain(s.todayCostUsd, 2)}</span>
+                </div>
+                <div style={{ fontSize: 10, color: 'var(--text-3)' }}>
+                  累 {fmtMain(s.totalCostUsd, 2)} · {s.totalRequests}次
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {showDrawer && (
         <div className="api-drawer">
@@ -217,8 +246,25 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                 }}
               >
                 <option value="">默认 ({api.availableGroups.find(g => g.name === 'default')?.ratio ?? 1}x)</option>
+                <option value="auto">按模型自动匹配分组 (推荐)</option>
                 {api.availableGroups.map(g => (
                   <option key={g.name} value={g.name}>{g.name} ({g.ratio}x)</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {(api.dshProviders?.length || 0) > 0 && (
+            <div className="form-row">
+              <span>DeepSeek Harness 渠道</span>
+              <select
+                className="inp" style={{ width: 165, fontSize: 11 }}
+                value={config.codexApiDshProvider || ''}
+                onChange={e => void onUpdateConfig({ codexApiDshProvider: e.target.value })}
+              >
+                <option value="">自动匹配同源渠道</option>
+                <option value="__none__">不统计 DSH</option>
+                {api.dshProviders!.map(p => (
+                  <option key={p.id} value={p.id}>{p.displayName} ({p.id})</option>
                 ))}
               </select>
             </div>
@@ -312,33 +358,46 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
 
       <div className="api-models">
         <div className="q-chart-head tabular" style={{ marginBottom: 4 }}>
-          <span>分模型消耗（{api.scope === 'provider_only' ? '当前 API 渠道' : '全部本地会话'}）</span>
+          <span>分模型消耗（{srcFilter === 'all' ? (api.scope === 'provider_only' ? '当前 API 渠道' : '全部本地会话') : (srcFilter === 'dsh' ? '仅 DSH' : '仅 Codex')}）</span>
           <span>累计 {fmtTokens(api.totalTokens)} · {fmtMain(api.totalCostUsd, 3)}</span>
         </div>
-        {api.modelBreakdown.length === 0 ? (
-          <div style={{ fontSize: 10.5, color: 'var(--text-3)', padding: '6px 0', textAlign: 'center', lineHeight: 1.5 }}>
-            {api.scope === 'provider_only'
-              ? `当前 ${api.providerName} 渠道尚无会话日志，用 Codex 发起对话后即自动计费；或点右上角「本渠道」切换预览全部本地会话。`
-              : '暂无本地 Codex 会话 Token 记录。'}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {api.modelBreakdown.slice(0, 5).map(m => {
-              const hit = m.inputTokens > 0 ? Math.round((m.cachedInputTokens / m.inputTokens) * 100) : 0;
-              return (
-                <div key={m.model} className="api-model-row tabular">
-                  <span className="node-name" title={`${m.model} · 输入 ${fmtTokens(m.inputTokens)} / 缓存 ${fmtTokens(m.cachedInputTokens)} / 输出 ${fmtTokens(m.outputTokens)}`}>
-                    {m.model}
-                  </span>
-                  <span style={{ color: 'var(--text-3)', fontSize: 10 }}>{m.requests}次 · {fmtTokens(m.totalTokens)} · 缓{hit}%</span>
-                  <span style={{ color: 'var(--cyan)', fontWeight: 700, minWidth: 50, textAlign: 'right' }}>
-                    {fmtMain(m.costUsd, 3)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {(() => {
+          const rows = srcFilter === 'all'
+            ? api.modelBreakdown
+            : api.modelBreakdown.filter(m => m.sources?.includes(srcFilter));
+          if (rows.length === 0) {
+            return (
+              <div style={{ fontSize: 10.5, color: 'var(--text-3)', padding: '6px 0', textAlign: 'center', lineHeight: 1.5 }}>
+                {api.scope === 'provider_only'
+                  ? `当前 ${api.providerName} 渠道尚无对应会话日志，发起对话后即自动计费；或点右上角「本渠道」切换预览全部本地会话。`
+                  : '暂无本地会话 Token 记录。'}
+              </div>
+            );
+          }
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {rows.slice(0, 6).map(m => {
+                const hit = m.inputTokens > 0 ? Math.round((m.cachedInputTokens / m.inputTokens) * 100) : 0;
+                const tagCls = (m.sources?.length || 0) > 1 ? 'mixed' : (m.sources?.[0] || '');
+                const tagTxt = tagCls === 'mixed' ? '双端' : tagCls === 'dsh' ? 'DSH' : tagCls === 'codex' ? 'Codex' : '';
+                return (
+                  <div key={m.model} className="api-model-row tabular">
+                    {tagTxt && <span className={`api-src-tag ${tagCls}`}>{tagTxt}</span>}
+                    <span className="node-name" title={`${m.model} · 输入 ${fmtTokens(m.inputTokens)} / 缓存 ${fmtTokens(m.cachedInputTokens)} / 输出 ${fmtTokens(m.outputTokens)}${m.effectiveRatio ? ` · 倍率 ${m.effectiveRatio}x` : ''}`}>
+                      {m.model}
+                    </span>
+                    <span style={{ color: 'var(--text-3)', fontSize: 10 }}>
+                      {m.requests}次 · {fmtTokens(m.totalTokens)} · 缓{hit}%{api.autoGroupMode && m.effectiveRatio ? ` · ${m.effectiveRatio}x` : ''}
+                    </span>
+                    <span style={{ color: 'var(--cyan)', fontWeight: 700, minWidth: 50, textAlign: 'right' }}>
+                      {fmtMain(m.costUsd, 3)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

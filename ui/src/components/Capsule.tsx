@@ -243,7 +243,7 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
             <button
               onClick={e => { e.stopPropagation(); (onExpandApi || onExpandQuota || onExpand)(); }}
               className={`cap-api-pill tabular ${apiTone}`}
-              title={`${codexApi.providerName} (${codexApi.activeModel || 'API'})\n${apiBal !== null ? `预估余额：${fmtApiMoney(apiBal, snap.config, codexApi, 2)}\n` : '模式：纯本地日志推算（零 Key 请求）\n'}今日花费：${fmtApiMoney(codexApi.todayCostUsd, snap.config, codexApi, 2)} · ${codexApi.todayRequests}次\n点击展开查看 API 账单`}
+              title={`${codexApi.providerName}${codexApi.sources?.length ? ` · ${codexApi.sources.map(s => s.shortLabel).join(' + ')}` : ''}\n${apiBal !== null ? `预估余额：${fmtApiMoney(apiBal, snap.config, codexApi, 2)}\n` : '模式：纯本地日志推算（零 Key 请求）\n'}今日花费：${fmtApiMoney(codexApi.todayCostUsd, snap.config, codexApi, 2)} · ${codexApi.todayRequests}次\n点击展开查看 API 账单`}
             >
               <span className="cap-api-tag">API</span>
               <span>{apiBal !== null ? fmtApiMoney(apiBal, snap.config, codexApi, 2) : `今${fmtApiMoney(codexApi.todayCostUsd, snap.config, codexApi, 2)}`}</span>

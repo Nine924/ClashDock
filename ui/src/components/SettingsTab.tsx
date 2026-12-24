@@ -276,7 +276,7 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
               <span style={{ fontSize: 10, color: 'var(--text-3)' }}>
                 {config.codexApiVisible
                   ? (snap.aiQuota?.codexApi?.configured
-                    ? `已开启 · ${snap.aiQuota.codexApi.providerName}（纯本地估算）`
+                    ? `已开启 · ${snap.aiQuota.codexApi.providerName}${snap.aiQuota.codexApi.sources?.length ? ` (${snap.aiQuota.codexApi.sources.map(s => s.shortLabel).join(' + ')})` : ''}（纯本地估算）`
                     : '已开启 · 未检测到按量 API 配置')
                   : '已关闭 · 不显示 API 账单且零后台扫描'}
               </span>

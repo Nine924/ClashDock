@@ -1,6 +1,6 @@
 {
   "name": "clashdock",
-  "version": "2.4.3",
+  "version": "2.4.4",
   "description": "ClashDock — Liquid Glass Dynamic Island desktop widget for Clash / Mihomo traffic billing, proxy control & AI quota monitoring",
   "license": "MIT",
   "author": "ClashDock Contributors",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.1",
     "@modelcontextprotocol/sdk": "^1.12.1",
+    "fzstd": "^0.1.1",
     "js-yaml": "^4.1.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
@@ -44,16 +45,37 @@
   "build": {
     "appId": "io.github.clashdock.app",
     "productName": "ClashDock",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "assets/icon.png", "assets/icon.ico"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/icon.png",
+      "assets/icon.ico"
+    ],
     "extraResources": [
-      { "from": "assets/icon.png", "to": "assets/icon.png" },
-      { "from": "assets/icon.ico", "to": "assets/icon.ico" },
-      { "from": "dist/sql-wasm.wasm", "to": "sql-wasm.wasm" },
-      { "from": "scripts/install-top-priority-startup.ps1", "to": "scripts/install-top-priority-startup.ps1" }
+      {
+        "from": "assets/icon.png",
+        "to": "assets/icon.png"
+      },
+      {
+        "from": "assets/icon.ico",
+        "to": "assets/icon.ico"
+      },
+      {
+        "from": "dist/sql-wasm.wasm",
+        "to": "sql-wasm.wasm"
+      },
+      {
+        "from": "scripts/install-top-priority-startup.ps1",
+        "to": "scripts/install-top-priority-startup.ps1"
+      }
     ],
     "win": {
-      "target": ["nsis", "zip"],
+      "target": [
+        "nsis",
+        "zip"
+      ],
       "icon": "assets/icon.ico",
       "artifactName": "${productName}-Portable-${version}.${ext}"
     },
@@ -65,6 +87,8 @@
       "shortcutName": "ClashDock",
       "artifactName": "${productName}-Setup-${version}.exe"
     },
-    "portable": { "artifactName": "${productName}-Portable-${version}.exe" }
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.exe"
+    }
   }
 }

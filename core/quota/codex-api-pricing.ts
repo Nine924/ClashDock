@@ -11,6 +11,8 @@ export interface CodexModelRate {
   longCacheReadPer1M?: number;
   longCacheWritePer1M?: number;
   fixedPerCall?: number;
+  enableGroups?: string[];
+  autoGroupRatio?: number;
 }
 
 export interface ProviderPricingData {
@@ -27,7 +29,17 @@ const FALLBACK_RATES: Array<[RegExp, CodexModelRate]> = [
   [/gpt-5.*mini|o4-mini|codex-mini/i, { inputPer1M: 0.25, outputPer1M: 2, cacheReadPer1M: 0.025, cacheWritePer1M: 0.25 }],
   [/gpt-5|o3/i, { inputPer1M: 1.25, outputPer1M: 10, cacheReadPer1M: 0.125, cacheWritePer1M: 1.25 }],
   [/gpt-4\.1-mini/i, { inputPer1M: 0.4, outputPer1M: 1.6, cacheReadPer1M: 0.1, cacheWritePer1M: 0.4 }],
-  [/gpt-4\.1|gpt-4o/i, { inputPer1M: 2, outputPer1M: 8, cacheReadPer1M: 0.5, cacheWritePer1M: 2 }]
+  [/gpt-4\.1|gpt-4o/i, { inputPer1M: 2, outputPer1M: 8, cacheReadPer1M: 0.5, cacheWritePer1M: 2 }],
+  [/gemini-4-carbon/i, { inputPer1M: 4, outputPer1M: 20, cacheReadPer1M: 0.2, cacheWritePer1M: 2 }],
+  [/gemini-4-neon/i, { inputPer1M: 3, outputPer1M: 15, cacheReadPer1M: 0.15, cacheWritePer1M: 3 }],
+  [/gemini-4-hydrogen|gemini-helium/i, { inputPer1M: 1.5, outputPer1M: 7.5, cacheReadPer1M: 0.075, cacheWritePer1M: 1.5 }],
+  [/gemini-.*pro/i, { inputPer1M: 1.25, outputPer1M: 10, cacheReadPer1M: 0.125, cacheWritePer1M: 1.25 }],
+  [/gemini-.*flash/i, { inputPer1M: 0.3, outputPer1M: 2.5, cacheReadPer1M: 0.03, cacheWritePer1M: 0.3 }],
+  [/claude-.*opus/i, { inputPer1M: 15, outputPer1M: 75, cacheReadPer1M: 1.5, cacheWritePer1M: 18.75 }],
+  [/claude-.*sonnet/i, { inputPer1M: 3, outputPer1M: 15, cacheReadPer1M: 0.3, cacheWritePer1M: 3.75 }],
+  [/claude-.*haiku/i, { inputPer1M: 0.8, outputPer1M: 4, cacheReadPer1M: 0.08, cacheWritePer1M: 1 }],
+  [/deepseek-r1|deepseek-reasoner/i, { inputPer1M: 0.55, outputPer1M: 2.19, cacheReadPer1M: 0.14, cacheWritePer1M: 0.55 }],
+  [/deepseek/i, { inputPer1M: 0.27, outputPer1M: 1.1, cacheReadPer1M: 0.07, cacheWritePer1M: 0.27 }]
 ];
 
 function extractCoef(expr: string, sym: string): number {
@@ -71,18 +83,24 @@ export function parseNewApiPricing(pricingJson: any, statusJson: any, fallbackOr
   for (const row of Array.isArray(pricingJson?.data) ? pricingJson.data : []) {
     const name = String(row?.model_name || '').trim().toLowerCase();
     if (!name) continue;
+    const enableGroups = Array.isArray(row?.enable_groups) ? row.enable_groups.map((x: any) => String(x || '').trim()).filter(Boolean) : [];
+    const pricedRatios = enableGroups.map((g: string) => Number(gr[g])).filter((n: number) => Number.isFinite(n) && n > 0);
+    const autoGroupRatio = pricedRatios.length > 0
+      ? Number((pricedRatios.reduce((a: number, b: number) => a + b, 0) / pricedRatios.length).toFixed(4))
+      : undefined;
+    const meta = enableGroups.length ? { enableGroups, autoGroupRatio } : {};
     if (Number(row.quota_type) === 1 && Number(row.model_price) > 0) {
-      models.set(name, { inputPer1M: 0, outputPer1M: 0, cacheReadPer1M: 0, cacheWritePer1M: 0, fixedPerCall: Number(row.model_price) });
+      models.set(name, { inputPer1M: 0, outputPer1M: 0, cacheReadPer1M: 0, cacheWritePer1M: 0, fixedPerCall: Number(row.model_price), ...meta });
       continue;
     }
     const tiered = row.billing_mode === 'tiered_expr' ? parseTieredExpr(String(row.billing_expr || '')) : null;
-    if (tiered) { models.set(name, tiered); continue; }
+    if (tiered) { models.set(name, { ...tiered, ...meta }); continue; }
     const mr = Number(row.model_ratio) || 0;
     if (mr <= 0) continue;
     const in1 = mr * 2;
     const out1 = in1 * (Number(row.completion_ratio) || 1);
     const cr = Number(row.cache_ratio) > 0 ? in1 * Number(row.cache_ratio) : in1 * 0.1;
-    models.set(name, { inputPer1M: in1, outputPer1M: out1, cacheReadPer1M: cr, cacheWritePer1M: in1 });
+    models.set(name, { inputPer1M: in1, outputPer1M: out1, cacheReadPer1M: cr, cacheWritePer1M: in1, ...meta });
   }
   return { siteUrl, siteCnyRate, quotaPerUnit, groups, models };
 }
@@ -96,14 +114,28 @@ export function lookupCodexModelRate(model: string, table: Map<string, CodexMode
   return { inputPer1M: 2, outputPer1M: 10, cacheReadPer1M: 0.2, cacheWritePer1M: 2.5 };
 }
 
+export function resolveModelGroupRatio(
+  model: string,
+  table: Map<string, CodexModelRate>,
+  fallbackRatio: number,
+  useAutoGroup = false
+): number {
+  if (useAutoGroup) {
+    const rate = lookupCodexModelRate(model, table);
+    if (typeof rate.autoGroupRatio === 'number' && rate.autoGroupRatio > 0) return rate.autoGroupRatio;
+  }
+  return Math.max(0.001, fallbackRatio || 1);
+}
+
 export function priceCodexTurn(
   model: string,
   u: { inputTokens: number; cachedInputTokens: number; cacheWriteTokens: number; outputTokens: number },
   table: Map<string, CodexModelRate>,
-  groupRatio: number
+  groupRatio: number,
+  useAutoGroup = false
 ): number {
   const rate = lookupCodexModelRate(model, table);
-  const mult = Math.max(0.001, groupRatio || 1);
+  const mult = resolveModelGroupRatio(model, table, groupRatio, useAutoGroup);
   if (rate.fixedPerCall && rate.fixedPerCall > 0) return rate.fixedPerCall * mult;
   const isLong = Boolean(rate.longThreshold && u.inputTokens > rate.longThreshold);
   const inR = isLong ? (rate.longInputPer1M ?? rate.inputPer1M) : rate.inputPer1M;

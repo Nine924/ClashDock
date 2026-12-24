@@ -148,16 +148,16 @@ export class AiQuotaEngine {
     const cfg = this.host.getConfig();
     if (!cfg.codexApiVisible) return;
     try {
-      const api = await this.codexApi.refresh(cfg, forceRefresh, this.host.getProxyPort());
+      const api = await this.codexApi.refresh(cfg, forceRefresh, this.host.getProxyPort(), () => this.host.onChanged());
       const rate = cfg.codexApiCnyRate > 0 ? cfg.codexApiCnyRate : (api.siteCnyRate > 0 ? api.siteCnyRate : 7.2);
       const budgetCny = Math.max(0, Number(cfg.codexApiDailyBudgetCny) || 0);
       if (budgetCny > 0 && api.todayCostUsd * rate >= budgetCny) {
         const spent = api.todayCostUsd * rate;
-        this.emitAlert('codex-api-daily-budget', spent >= budgetCny * 1.5 ? 'danger' : 'warn', '今日 Codex API 花费超预算', `本地推算今日已用 ¥${spent.toFixed(2)}（预算 ¥${budgetCny}）`);
+        this.emitAlert('codex-api-daily-budget', spent >= budgetCny * 1.5 ? 'danger' : 'warn', '今日 AI API 花费超预算', `本地推算今日已用 ¥${spent.toFixed(2)}（预算 ¥${budgetCny}）`);
       }
       const low = Math.max(0, Number(cfg.codexApiLowBalanceUsd) || 0);
       if (cfg.codexApiRemoteBalanceEnabled && low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
-        this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'Codex API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
+        this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'AI API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
       }
       this.host.onChanged();
     } catch { /* ignore codex api errors */ }

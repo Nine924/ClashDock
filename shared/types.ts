@@ -153,6 +153,7 @@ export interface MonitorConfig {
   codexApiDailyBudgetCny: number;
   codexApiLowBalanceUsd: number;
   codexApiScope: 'provider_only' | 'all_sessions';
+  codexApiDshProvider?: string;
   lastSeenVersion: string;
 }
 
@@ -264,6 +265,31 @@ export interface AiAccountQuota {
   daily7d: AiQuotaDailyStat[];
 }
 
+export type ApiClientSource = 'codex' | 'dsh';
+
+export interface CodexApiSourceStat {
+  id: ApiClientSource;
+  label: string;
+  shortLabel: string;
+  configured: boolean;
+  providerId: string;
+  providerName: string;
+  todayRequests: number;
+  todayTokens: number;
+  todayCostUsd: number;
+  monthCostUsd: number;
+  totalRequests: number;
+  totalTokens: number;
+  totalCostUsd: number;
+}
+
+export interface DshProviderOption {
+  id: string;
+  displayName: string;
+  origin: string;
+  matched: boolean;
+}
+
 export interface CodexApiModelStat {
   model: string;
   requests: number;
@@ -274,6 +300,8 @@ export interface CodexApiModelStat {
   reasoningTokens: number;
   totalTokens: number;
   costUsd: number;
+  sources?: ApiClientSource[];
+  effectiveRatio?: number;
 }
 
 export interface CodexApiDailyStat {
@@ -325,6 +353,9 @@ export interface CodexApiSnapshot {
   reasoningShare: number;
   daily7d: CodexApiDailyStat[];
   modelBreakdown: CodexApiModelStat[];
+  sources?: CodexApiSourceStat[];
+  dshProviders?: DshProviderOption[];
+  autoGroupMode?: boolean;
   lastTurnAt: number | null;
   lastError: string | null;
 }
