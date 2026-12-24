@@ -4,11 +4,13 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
-import type { ApiClientSource, CodexApiDailyStat, CodexApiModelStat, CodexApiSnapshot, CodexApiSourceStat, DshProviderOption, MonitorConfig } from '../../shared/types';
+import type { ApiClientSource, CodexApiSnapshot, MonitorConfig } from '../../shared/types';
 import { todayKey } from '../store';
-import { parseNewApiPricing, priceCodexTurn, resolveModelGroupRatio, type ProviderPricingData } from './codex-api-pricing';
-import { CodexApiVault, readCodexApiConfig, readSystemEnvVar, type ParsedCodexApiConfig } from './codex-api-vault';
-import { DshSessionScanner, readDshApiConfig, readDshCredentialRef, type DshProviderInfo, type ParsedDshConfig } from './dsh-api-reader';
+import { buildMultiApiSnapshot, resolveProviderRuntime } from './codex-api-helpers';
+import { parseNewApiPricing, type ProviderPricingData } from './codex-api-pricing';
+import { CodexApiVault, readSystemEnvVar } from './codex-api-vault';
+import { DshSessionScanner, readDshApiConfig, readDshCredentialRef, type ParsedDshConfig } from './dsh-api-reader';
+import { discoverAllApiProviders, type DiscoveredApiProvider, type MultiApiDiscoveryResult } from './multi-api-discovery';
 
 interface ParsedTurn {
   ts: number;
@@ -186,12 +188,10 @@ export class CodexApiMonitor {
   private readonly vault: CodexApiVault;
   private readonly dshScanner: DshSessionScanner;
   private fileCache = new Map<string, FileCacheEntry>();
-  private parsedCfg: ParsedCodexApiConfig = readCodexApiConfig();
   private parsedDsh: ParsedDshConfig = readDshApiConfig();
-  private pricing: ProviderPricingData | null = null;
-  private pricingAt = 0;
-  private balance: RemoteBalanceRes = { balanceUsd: null, totalUsd: null, usedUsd: null, error: null };
-  private balanceAt = 0;
+  private discovery: MultiApiDiscoveryResult = discoverAllApiProviders(this.parsedDsh);
+  private pricingMap = new Map<string, { data: ProviderPricingData | null; at: number }>();
+  private balanceMap = new Map<string, { res: RemoteBalanceRes; at: number }>();
   private lastError: string | null = null;
 
   constructor(dataDir: string) {
@@ -199,74 +199,37 @@ export class CodexApiMonitor {
     this.dshScanner = new DshSessionScanner(dataDir);
   }
 
-  private resolveContext(monCfg: MonitorConfig) {
-    const c = this.parsedCfg;
-    const dsh = this.parsedDsh;
-    const explicit = (monCfg.codexApiDshProvider || '').trim();
-    let matchedDsh: DshProviderInfo[] = [];
-    if (explicit === '__none__') {
-      matchedDsh = [];
-    } else if (explicit) {
-      const hit = dsh.providers.find(p => p.id === explicit);
-      if (hit) matchedDsh = [hit];
-    } else if (c.origin) {
-      matchedDsh = dsh.providers.filter(p =>
-        p.origin === c.origin ||
-        (Boolean(c.envKeyName) && p.apiKeyEnv === c.envKeyName) ||
-        (Boolean(c.providerId) && p.id.toLowerCase() === c.providerId.toLowerCase())
-      );
-    } else if (dsh.providers.length > 0) {
-      const pick = dsh.providers.find(p => p.id === dsh.defaultProvider) || dsh.providers[0];
-      if (pick) matchedDsh = [pick];
-    }
-    const primaryDsh = matchedDsh[0] || null;
-    const dshOptions: DshProviderOption[] = dsh.providers.map(p => ({
-      id: p.id, displayName: p.displayName, origin: p.origin,
-      matched: matchedDsh.some(m => m.id === p.id)
-    }));
-    return {
-      codex: c,
-      dsh,
-      matchedDsh,
-      dshOptions,
-      configured: c.configured || Boolean(primaryDsh),
-      providerId: c.providerId || primaryDsh?.id || '',
-      providerName: c.configured ? c.providerName : (primaryDsh?.displayName || 'AI API'),
-      baseUrl: c.baseUrl || primaryDsh?.baseUrl || '',
-      origin: c.origin || primaryDsh?.origin || '',
-      activeModel: c.activeModel || primaryDsh?.models[0] || '',
-      envKeyName: c.envKeyName || primaryDsh?.apiKeyEnv || ''
-    };
-  }
-
-  private resolveKey(ctx: ReturnType<CodexApiMonitor['resolveContext']>): { key: string; source: CodexApiSnapshot['keySource'] } {
-    const v = this.vault.get(ctx.providerId || 'default');
+  private resolveKeyForProvider(p: DiscoveredApiProvider): { key: string; source: CodexApiSnapshot['keySource'] } {
+    const v = this.vault.get(p.key) || (p.codexProviderIds[0] ? this.vault.get(p.codexProviderIds[0]) : '') || (p.isPrimary ? this.vault.get('default') : '');
     if (v) return { key: v, source: 'vault' };
-    const envK = readSystemEnvVar(ctx.envKeyName);
-    if (envK) return { key: envK, source: 'env' };
-    if (ctx.codex.authApiKey) return { key: ctx.codex.authApiKey, source: 'auth' };
-    for (const dp of ctx.matchedDsh) {
-      const dk = readDshCredentialRef(ctx.dsh.homeDir, dp.apiKeyEnv);
+    for (const ek of p.envKeyNames) {
+      const envK = readSystemEnvVar(ek);
+      if (envK) return { key: envK, source: 'env' };
+    }
+    if (p.authApiKey) return { key: p.authApiKey, source: 'auth' };
+    for (const ek of p.envKeyNames) {
+      const dk = readDshCredentialRef(this.parsedDsh.homeDir, ek);
       if (dk) return { key: dk, source: 'auth' };
     }
     return { key: '', source: 'none' };
   }
 
-  bindApiKey(rawKey: string): void {
-    this.parsedCfg = readCodexApiConfig();
+  bindApiKey(rawKey: string, providerKey?: string): void {
     this.parsedDsh = readDshApiConfig();
-    const pid = this.parsedCfg.providerId || this.parsedDsh.providers[0]?.id || 'default';
-    this.vault.set(pid, rawKey);
-    this.balanceAt = 0;
+    this.discovery = discoverAllApiProviders(this.parsedDsh);
+    const key = (providerKey && providerKey !== '__all__') ? providerKey : (this.discovery.primaryKey || 'default');
+    this.vault.set(key, rawKey);
+    this.balanceMap.delete(key);
   }
 
-  unbindApiKey(): void {
-    this.parsedCfg = readCodexApiConfig();
+  unbindApiKey(providerKey?: string): void {
     this.parsedDsh = readDshApiConfig();
-    const pid = this.parsedCfg.providerId || this.parsedDsh.providers[0]?.id || 'default';
-    this.vault.remove(pid);
-    this.balance = { balanceUsd: null, totalUsd: null, usedUsd: null, error: null };
-    this.balanceAt = 0;
+    this.discovery = discoverAllApiProviders(this.parsedDsh);
+    const key = (providerKey && providerKey !== '__all__') ? providerKey : (this.discovery.primaryKey || 'default');
+    this.vault.remove(key);
+    const prov = this.discovery.providers.find(x => x.key === key);
+    if (prov?.codexProviderIds[0]) this.vault.remove(prov.codexProviderIds[0]);
+    this.balanceMap.delete(key);
   }
 
   private scanSessions(): ParsedTurn[] {
@@ -298,140 +261,65 @@ export class CodexApiMonitor {
   }
 
   async refresh(monCfg: MonitorConfig, force = false, proxyPort?: number, onProgress?: () => void): Promise<CodexApiSnapshot> {
-    this.parsedCfg = readCodexApiConfig();
     this.parsedDsh = readDshApiConfig();
-    const ctx = this.resolveContext(monCfg);
-    const remoteEnabled = Boolean(monCfg.codexApiRemoteBalanceEnabled);
+    this.discovery = discoverAllApiProviders(this.parsedDsh, {
+      customProviders: monCfg.codexApiCustomProviders,
+      hiddenProviders: monCfg.codexApiHiddenProviders
+    });
     const now = Date.now();
     this.scanSessions();
-    if (this.parsedDsh.installed && monCfg.codexApiDshProvider !== '__none__') {
+    if (this.parsedDsh.installed) {
       const scanP = this.dshScanner.scanAsync(this.parsedDsh.homeDir, onProgress).catch(() => []);
       await Promise.race([scanP, new Promise(r => setTimeout(r, 450))]);
     }
-    if (ctx.origin && (force || !this.pricing || now - this.pricingAt > 30 * 60_000)) {
-      try {
-        const [pJson, sJson] = await Promise.all([
-          fetchJsonSmart(`${ctx.origin}/api/pricing`, { Accept: 'application/json' }, proxyPort).catch(() => null),
-          fetchJsonSmart(`${ctx.origin}/api/status`, { Accept: 'application/json' }, proxyPort).catch(() => null)
-        ]);
-        if (pJson?.data || sJson?.data) {
-          this.pricing = parseNewApiPricing(pJson, sJson, ctx.origin);
-          this.pricingAt = now;
+    await Promise.all(this.discovery.providers.map(async p => {
+      const curPricing = this.pricingMap.get(p.origin);
+      const rt = resolveProviderRuntime(monCfg, p, curPricing?.data || null);
+      if (!rt.enabled) return;
+      if (p.origin && (force || !curPricing || now - curPricing.at > 30 * 60_000)) {
+        try {
+          const [pJson, sJson] = await Promise.all([
+            fetchJsonSmart(`${p.origin}/api/pricing`, { Accept: 'application/json' }, proxyPort).catch(() => null),
+            fetchJsonSmart(`${p.origin}/api/status`, { Accept: 'application/json' }, proxyPort).catch(() => null)
+          ]);
+          const parsed = (pJson?.data || sJson?.data) ? parseNewApiPricing(pJson, sJson, p.origin) : null;
+          this.pricingMap.set(p.origin, { data: parsed, at: now });
+        } catch {
+          if (!curPricing) this.pricingMap.set(p.origin, { data: null, at: now });
         }
-      } catch { /* fallback pricing stays active */ }
-    }
-    if (!remoteEnabled) {
-      this.balance = { balanceUsd: null, totalUsd: null, usedUsd: null, error: null };
-      this.balanceAt = 0;
-    } else if (ctx.origin) {
-      const { key } = this.resolveKey(ctx);
-      if (key && (force || !this.balanceAt || now - this.balanceAt > 120_000)) {
-        this.balance = await fetchRemoteBalance(ctx.origin, key, this.pricing?.quotaPerUnit || 500_000, proxyPort);
-        this.balanceAt = now;
       }
-    }
+      if (!rt.remoteBalanceEnabled) {
+        this.balanceMap.delete(p.key);
+      } else if (p.origin) {
+        const { key } = this.resolveKeyForProvider(p);
+        const curBal = this.balanceMap.get(p.key);
+        if (key && (force || !curBal || now - curBal.at > 120_000)) {
+          const qpu = this.pricingMap.get(p.origin)?.data?.quotaPerUnit || 500_000;
+          const res = await fetchRemoteBalance(p.origin, key, qpu, proxyPort);
+          this.balanceMap.set(p.key, { res, at: now });
+        }
+      }
+    }));
     return this.getSnapshot(monCfg);
   }
 
   getSnapshot(monCfg: MonitorConfig): CodexApiSnapshot {
-    const ctx = this.resolveContext(monCfg);
-    const remoteEnabled = Boolean(monCfg.codexApiRemoteBalanceEnabled);
-    const { key, source } = remoteEnabled ? this.resolveKey(ctx) : { key: '', source: 'none' as const };
-    const groups = this.pricing?.groups || [];
-    const customRatio = (typeof monCfg.codexApiGroupRatio === 'number' && monCfg.codexApiGroupRatio > 0) ? monCfg.codexApiGroupRatio : null;
-    const autoGroupMode = !customRatio && monCfg.codexApiGroup === 'auto';
-    const selGrp = groups.find(g => g.name === monCfg.codexApiGroup) || groups.find(g => g.name === 'default') || groups[0];
-    const effectiveGroupRatio = customRatio ?? (selGrp?.ratio || 1);
-    const effectiveGroup = customRatio ? '自定义' : autoGroupMode ? '自动按模型' : (selGrp?.name || 'default');
-    const table = this.pricing?.models || new Map();
-    const scope = monCfg.codexApiScope === 'all_sessions' ? 'all_sessions' : 'provider_only';
-    const matchedDshIds = new Set(ctx.matchedDsh.map(p => p.id));
-    const codexTurns = this.scanSessions();
-    const dshTurns = (ctx.dsh.installed && monCfg.codexApiDshProvider !== '__none__') ? this.dshScanner.getCachedTurns() : [];
-    const turns: ParsedTurn[] = scope === 'all_sessions'
-      ? [...codexTurns, ...dshTurns]
-      : [
-          ...(ctx.codex.providerId ? codexTurns.filter(t => t.provider === ctx.codex.providerId) : []),
-          ...(matchedDshIds.size > 0 ? dshTurns.filter(t => matchedDshIds.has(t.provider)) : [])
-        ];
-
-    const today = todayKey();
-    const monthPrefix = today.slice(0, 7);
-    const dayMap = new Map<string, CodexApiDailyStat>();
-    const modelMap = new Map<string, CodexApiModelStat & { _src: Set<ApiClientSource> }>();
-    const makeSrc = (id: ApiClientSource, cfgd: boolean, pid: string, pname: string): CodexApiSourceStat => ({
-      id, label: id === 'codex' ? 'Codex' : 'DeepSeek Harness', shortLabel: id === 'codex' ? 'Codex' : 'DSH',
-      configured: cfgd, providerId: pid, providerName: pname,
-      todayRequests: 0, todayTokens: 0, todayCostUsd: 0, monthCostUsd: 0, totalRequests: 0, totalTokens: 0, totalCostUsd: 0
+    this.discovery = discoverAllApiProviders(this.parsedDsh, {
+      customProviders: monCfg.codexApiCustomProviders,
+      hiddenProviders: monCfg.codexApiHiddenProviders
     });
-    const srcMap = new Map<ApiClientSource, CodexApiSourceStat>();
-    if (ctx.codex.configured) srcMap.set('codex', makeSrc('codex', true, ctx.codex.providerId, ctx.codex.providerName));
-    if (ctx.matchedDsh.length > 0) srcMap.set('dsh', makeSrc('dsh', true, ctx.matchedDsh[0].id, ctx.matchedDsh[0].displayName));
-    let todayCostUsd = 0, todayTokens = 0, todayRequests = 0;
-    let monthCostUsd = 0, monthTokens = 0, totalCostUsd = 0, totalTokens = 0;
-    let sumIn = 0, sumCached = 0, sumOut = 0, sumReason = 0, sinceBalCost = 0;
-    let lastTurnAt: number | null = null;
-
-    for (const t of turns) {
-      const ratio = resolveModelGroupRatio(t.model, table, effectiveGroupRatio, autoGroupMode);
-      const cost = priceCodexTurn(t.model, t, table, effectiveGroupRatio, autoGroupMode);
-      totalCostUsd += cost; totalTokens += t.totalTokens;
-      sumIn += t.inputTokens; sumCached += t.cachedInputTokens; sumOut += t.outputTokens; sumReason += t.reasoningTokens;
-      if (lastTurnAt === null || t.ts > lastTurnAt) lastTurnAt = t.ts;
-      if (this.balanceAt > 0 && t.ts > this.balanceAt) sinceBalCost += cost;
-      const isToday = t.date === today, isMonth = t.date.startsWith(monthPrefix);
-      if (isToday) { todayCostUsd += cost; todayTokens += t.totalTokens; todayRequests += 1; }
-      if (isMonth) { monthCostUsd += cost; monthTokens += t.totalTokens; }
-      const d = dayMap.get(t.date) || { date: t.date, requests: 0, totalTokens: 0, costUsd: 0 };
-      d.requests += 1; d.totalTokens += t.totalTokens; d.costUsd += cost;
-      dayMap.set(t.date, d);
-      let s = srcMap.get(t.source);
-      if (!s) { s = makeSrc(t.source, false, t.provider, t.provider || t.source); srcMap.set(t.source, s); }
-      s.totalRequests += 1; s.totalTokens += t.totalTokens; s.totalCostUsd += cost;
-      if (isToday) { s.todayRequests += 1; s.todayTokens += t.totalTokens; s.todayCostUsd += cost; }
-      if (isMonth) s.monthCostUsd += cost;
-      const m = modelMap.get(t.model) || { model: t.model, requests: 0, inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0, costUsd: 0, effectiveRatio: ratio, _src: new Set<ApiClientSource>() };
-      m.requests += 1; m.inputTokens += t.inputTokens; m.cachedInputTokens += t.cachedInputTokens; m.cacheWriteTokens += t.cacheWriteTokens;
-      m.outputTokens += t.outputTokens; m.reasoningTokens += t.reasoningTokens; m.totalTokens += t.totalTokens; m.costUsd += cost; m.effectiveRatio = ratio; m._src.add(t.source);
-      modelMap.set(t.model, m);
-    }
-
-    const daily7d: CodexApiDailyStat[] = [];
-    for (let i = 6; i >= 0; i--) {
-      const dt = todayKey(new Date(Date.now() - i * 86_400_000));
-      const row = dayMap.get(dt);
-      daily7d.push(row ? { ...row, costUsd: Number(row.costUsd.toFixed(5)) } : { date: dt, requests: 0, totalTokens: 0, costUsd: 0 });
-    }
-    const modelBreakdown: CodexApiModelStat[] = [...modelMap.values()]
-      .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens)
-      .slice(0, 10)
-      .map(({ _src, ...m }) => ({ ...m, costUsd: Number(m.costUsd.toFixed(5)), sources: [..._src] }));
-    const sources: CodexApiSourceStat[] = [...srcMap.values()].map(s => ({
-      ...s, todayCostUsd: Number(s.todayCostUsd.toFixed(5)), monthCostUsd: Number(s.monthCostUsd.toFixed(5)), totalCostUsd: Number(s.totalCostUsd.toFixed(5))
-    }));
-    const offBal = remoteEnabled ? this.balance.balanceUsd : null;
-    const estBal = offBal !== null ? Math.max(0, Number((offBal - sinceBalCost).toFixed(4))) : null;
-
-    return {
-      configured: ctx.configured || Boolean(key),
-      providerId: ctx.providerId, providerName: ctx.providerName, baseUrl: ctx.baseUrl,
-      siteUrl: this.pricing?.siteUrl || ctx.origin, activeModel: ctx.activeModel, envKeyName: ctx.envKeyName,
-      keySource: source, hasApiKey: Boolean(key), remoteBalanceEnabled: remoteEnabled,
-      siteCnyRate: this.pricing?.siteCnyRate || 0,
-      officialBalanceUsd: offBal !== null ? Number(offBal.toFixed(4)) : null,
-      officialTotalUsd: remoteEnabled && this.balance.totalUsd !== null ? Number(this.balance.totalUsd.toFixed(4)) : null,
-      officialUsedUsd: remoteEnabled && this.balance.usedUsd !== null ? Number(this.balance.usedUsd.toFixed(4)) : null,
-      estimatedBalanceUsd: estBal,
-      balanceSyncedAt: remoteEnabled && this.balanceAt ? this.balanceAt : null,
-      balanceError: remoteEnabled ? this.balance.error : null,
-      pricingSyncedAt: this.pricingAt || null, pricingCount: table.size,
-      availableGroups: groups, effectiveGroup, effectiveGroupRatio, autoGroupMode, scope,
-      todayCostUsd: Number(todayCostUsd.toFixed(5)), todayTokens, todayRequests,
-      monthCostUsd: Number(monthCostUsd.toFixed(5)), monthTokens,
-      totalCostUsd: Number(totalCostUsd.toFixed(5)), totalTokens, totalRequests: turns.length,
-      cacheHitRate: sumIn > 0 ? Math.min(1, sumCached / sumIn) : 0,
-      reasoningShare: sumOut > 0 ? Math.min(1, sumReason / sumOut) : 0,
-      daily7d, modelBreakdown, sources, dshProviders: ctx.dshOptions, lastTurnAt, lastError: this.lastError
-    };
+    const codexTurns = this.scanSessions();
+    const dshTurns = this.parsedDsh.installed ? this.dshScanner.getCachedTurns() : [];
+    return buildMultiApiSnapshot({
+      monCfg,
+      discovery: this.discovery,
+      codexTurns,
+      dshTurns,
+      dshProvidersRaw: this.parsedDsh.providers,
+      pricingMap: this.pricingMap,
+      balanceMap: this.balanceMap,
+      resolveKey: (p) => this.resolveKeyForProvider(p),
+      lastError: this.lastError
+    });
   }
 }

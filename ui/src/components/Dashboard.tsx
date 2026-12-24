@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronUp, CloudDownload, ExternalLink, Flame, Layers, M
 import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
 import { isQuotaProviderVisible } from '@shared/defaults';
 import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
-import { fmtApiMoney, fmtBytes, fmtCny, fmtRelTime, fmtSpeed } from '../format';
+import { fmtApiDisplay, fmtBytes, fmtCny, fmtRelTime, fmtSpeed, resolveApiDisplayUnit } from '../format';
 import { ConnectionsTab } from './ConnectionsTab';
 import { HistoryBars } from './HistoryBars';
 import { HistoryTab } from './HistoryTab';
@@ -58,8 +58,8 @@ interface Props {
   onBindManualQuotaCred: (email: string, rawJson: string) => Promise<void>;
   onUnbindManualQuotaCred: (email: string) => Promise<void>;
   onManualRefreshQuotaAccount: (email: string) => Promise<void>;
-  onBindCodexApiKey?: (apiKey: string) => Promise<void>;
-  onUnbindCodexApiKey?: () => Promise<void>;
+  onBindCodexApiKey?: (apiKey: string, providerKey?: string) => Promise<void>;
+  onUnbindCodexApiKey?: (providerKey?: string) => Promise<void>;
   onOpenRecharge: () => void;
   updateInfo?: UpdateInfo;
   openChangelogReq?: boolean;
@@ -275,11 +275,11 @@ export function Dashboard(props: Props) {
               <button className={`mode-btn ${curView === 'api' ? 'on' : ''}`} onClick={() => setView('api')}>
                 API 账单
                 <span className="mode-badge tabular">
-                  {apiSnap.estimatedBalanceUsd !== null
-                    ? fmtApiMoney(apiSnap.estimatedBalanceUsd, snap.config, apiSnap, 2)
-                    : (apiSnap.configured || apiSnap.totalRequests > 0)
-                      ? `今${fmtApiMoney(apiSnap.todayCostUsd, snap.config, apiSnap, 2)}`
-                      : '待配置'}
+                  {(() => {
+                    const u = resolveApiDisplayUnit(snap.config, apiSnap);
+                    if (apiSnap.estimatedBalanceUsd !== null) return fmtApiDisplay(apiSnap.estimatedBalanceCny, apiSnap.estimatedBalanceUsd, u, 2);
+                    return (apiSnap.configured || apiSnap.totalRequests > 0) ? `今${fmtApiDisplay(apiSnap.todayCostCny, apiSnap.todayCostUsd, u, 2)}` : '待配置';
+                  })()}
                 </span>
               </button>
             )}
@@ -291,8 +291,8 @@ export function Dashboard(props: Props) {
               api={apiSnap}
               config={snap.config}
               onUpdateConfig={onUpdateConfig}
-              onBindKey={async k => { await onBindCodexApiKey?.(k); }}
-              onUnbindKey={async () => { await onUnbindCodexApiKey?.(); }}
+              onBindKey={async (k, pk) => { await onBindCodexApiKey?.(k, pk); }}
+              onUnbindKey={async (pk) => { await onUnbindCodexApiKey?.(pk); }}
               onOpenUrl={u => (onOpenUrl ? onOpenUrl(u) : window.open(u, '_blank', 'noopener'))}
             />
           ) : curView === 'quota' ? (

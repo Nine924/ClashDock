@@ -147,8 +147,8 @@ export function startLocalApiServer(engine: BillingMeterEngine, port = DAEMON_PO
       }
       if (req.method === 'POST' && url === '/api/quota/codex-api-key') {
         const b = await readBody(req);
-        if (b?.clear) return sendJson(res, 200, engine.unbindCodexApiKey());
-        return sendJson(res, 200, await engine.bindCodexApiKey(String(b?.apiKey || '')));
+        if (b?.clear) return sendJson(res, 200, engine.unbindCodexApiKey(b?.providerKey ? String(b.providerKey) : undefined));
+        return sendJson(res, 200, await engine.bindCodexApiKey(String(b?.apiKey || ''), b?.providerKey ? String(b.providerKey) : undefined));
       }
       sendJson(res, 404, { error: 'Not found' });
     } catch (e: any) {

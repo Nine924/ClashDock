@@ -152,7 +152,12 @@ export interface MonitorConfig {
   codexApiCnyRate: number;
   codexApiDailyBudgetCny: number;
   codexApiLowBalanceUsd: number;
-  codexApiScope: 'provider_only' | 'all_sessions';
+  codexApiScope: CodexApiScope;
+  codexApiDisplayUnit?: ApiDisplayUnit;
+  codexApiActiveProvider?: string;
+  codexApiProfiles?: Record<string, ApiProviderSettings>;
+  codexApiCustomProviders?: CustomApiProviderConfig[];
+  codexApiHiddenProviders?: string[];
   codexApiDshProvider?: string;
   lastSeenVersion: string;
 }
@@ -265,7 +270,24 @@ export interface AiAccountQuota {
   daily7d: AiQuotaDailyStat[];
 }
 
-export type ApiClientSource = 'codex' | 'dsh';
+export type ApiClientSource = 'codex' | 'dsh' | 'claude' | 'opencode';
+export type CodexApiScope = 'provider_only' | 'dsh_only' | 'codex_only' | 'all_sessions';
+export type ApiDisplayUnit = 'cny' | 'site';
+
+export interface CustomApiProviderConfig {
+  key: string;
+  name: string;
+  baseUrl: string;
+  matchIds?: string[];
+}
+
+export interface ApiProviderSettings {
+  enabled?: boolean;
+  group?: string;
+  groupRatio?: number | null;
+  cnyRate?: number;
+  remoteBalanceEnabled?: boolean;
+}
 
 export interface CodexApiSourceStat {
   id: ApiClientSource;
@@ -277,10 +299,60 @@ export interface CodexApiSourceStat {
   todayRequests: number;
   todayTokens: number;
   todayCostUsd: number;
+  todayCostCny?: number;
   monthCostUsd: number;
+  monthCostCny?: number;
   totalRequests: number;
   totalTokens: number;
   totalCostUsd: number;
+  totalCostCny?: number;
+}
+
+export interface ApiProviderSummary {
+  key: string;
+  name: string;
+  origin: string;
+  baseUrl: string;
+  siteUrl: string;
+  activeModel: string;
+  clients: ApiClientSource[];
+  codexProviderIds: string[];
+  dshProviderIds: string[];
+  enabled: boolean;
+  isManual?: boolean;
+  pricingSyncedAt: number | null;
+  pricingCount: number;
+  siteCnyRate: number;
+  effectiveCnyRate: number;
+  availableGroups: CodexApiGroupOption[];
+  effectiveGroup: string;
+  effectiveGroupRatio: number;
+  autoGroupMode: boolean;
+  envKeyName: string;
+  keySource: 'none' | 'env' | 'auth' | 'vault';
+  hasApiKey: boolean;
+  remoteBalanceEnabled: boolean;
+  officialBalanceUsd: number | null;
+  officialBalanceCny: number | null;
+  officialTotalUsd: number | null;
+  officialTotalCny: number | null;
+  officialUsedUsd: number | null;
+  officialUsedCny: number | null;
+  estimatedBalanceUsd: number | null;
+  estimatedBalanceCny: number | null;
+  balanceSyncedAt: number | null;
+  balanceError: string | null;
+  todayCostUsd: number;
+  todayCostCny: number;
+  todayTokens: number;
+  todayRequests: number;
+  monthCostUsd: number;
+  monthCostCny: number;
+  totalCostUsd: number;
+  totalCostCny: number;
+  totalTokens: number;
+  totalRequests: number;
+  lastTurnAt: number | null;
 }
 
 export interface DshProviderOption {
@@ -300,6 +372,9 @@ export interface CodexApiModelStat {
   reasoningTokens: number;
   totalTokens: number;
   costUsd: number;
+  costCny?: number;
+  providerKey?: string;
+  providerName?: string;
   sources?: ApiClientSource[];
   effectiveRatio?: number;
 }
@@ -309,6 +384,7 @@ export interface CodexApiDailyStat {
   requests: number;
   totalTokens: number;
   costUsd: number;
+  costCny?: number;
 }
 
 export interface CodexApiGroupOption {
@@ -328,11 +404,20 @@ export interface CodexApiSnapshot {
   keySource: 'none' | 'env' | 'auth' | 'vault';
   hasApiKey: boolean;
   remoteBalanceEnabled: boolean;
+  displayUnit: ApiDisplayUnit;
+  activeProviderKey: string;
+  providers: ApiProviderSummary[];
+  hiddenProviders?: Array<{ key: string; name: string; origin: string }>;
   siteCnyRate: number;
+  effectiveCnyRate: number;
   officialBalanceUsd: number | null;
+  officialBalanceCny: number | null;
   officialTotalUsd: number | null;
+  officialTotalCny: number | null;
   officialUsedUsd: number | null;
+  officialUsedCny: number | null;
   estimatedBalanceUsd: number | null;
+  estimatedBalanceCny: number | null;
   balanceSyncedAt: number | null;
   balanceError: string | null;
   pricingSyncedAt: number | null;
@@ -340,13 +425,16 @@ export interface CodexApiSnapshot {
   availableGroups: CodexApiGroupOption[];
   effectiveGroup: string;
   effectiveGroupRatio: number;
-  scope: 'provider_only' | 'all_sessions';
+  scope: CodexApiScope;
   todayCostUsd: number;
+  todayCostCny: number;
   todayTokens: number;
   todayRequests: number;
   monthCostUsd: number;
+  monthCostCny: number;
   monthTokens: number;
   totalCostUsd: number;
+  totalCostCny: number;
   totalTokens: number;
   totalRequests: number;
   cacheHitRate: number;

@@ -3,7 +3,7 @@ import { ChevronDown, RefreshCw } from 'lucide-react';
 import { isQuotaCapsuleProviderVisible, resolveCapsuleItems } from '@shared/defaults';
 import type { MonitorSnapshot } from '@shared/types';
 import { parseNodeRegion } from '@shared/region';
-import { fmtApiMoney, fmtCny, fmtSpeed, resolveApiCnyRate } from '../format';
+import { fmtApiDisplay, fmtCny, fmtSpeed, resolveApiDisplayUnit } from '../format';
 
 interface Props {
   snap: MonitorSnapshot;
@@ -157,9 +157,9 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
   const showCodexApiPill = Boolean(codexApi && items.codexApi);
   const apiLow = Math.max(0, Number(snap.config.codexApiLowBalanceUsd) || 2);
   const apiBal = codexApi?.estimatedBalanceUsd ?? null;
-  const apiRate = resolveApiCnyRate(snap.config, codexApi);
+  const apiUnit = resolveApiDisplayUnit(snap.config, codexApi);
   const apiBudget = Math.max(0, Number(snap.config.codexApiDailyBudgetCny) || 0);
-  const apiTodayCny = (codexApi?.todayCostUsd || 0) * apiRate;
+  const apiTodayCny = codexApi?.todayCostCny ?? 0;
   const apiTone = apiBal !== null
     ? (apiBal <= apiLow * 0.35 ? 'danger' : apiBal <= apiLow ? 'warn' : 'ok')
     : (apiBudget > 0 && apiTodayCny >= apiBudget ? (apiTodayCny >= apiBudget * 1.5 ? 'danger' : 'warn') : '');
@@ -243,10 +243,10 @@ export function Capsule({ snap, theme, scale = 1, hasUpdateBadge, updateBadgeTit
             <button
               onClick={e => { e.stopPropagation(); (onExpandApi || onExpandQuota || onExpand)(); }}
               className={`cap-api-pill tabular ${apiTone}`}
-              title={`${codexApi.providerName}${codexApi.sources?.length ? ` · ${codexApi.sources.map(s => s.shortLabel).join(' + ')}` : ''}\n${apiBal !== null ? `预估余额：${fmtApiMoney(apiBal, snap.config, codexApi, 2)}\n` : '模式：纯本地日志推算（零 Key 请求）\n'}今日花费：${fmtApiMoney(codexApi.todayCostUsd, snap.config, codexApi, 2)} · ${codexApi.todayRequests}次\n点击展开查看 API 账单`}
+              title={`${codexApi.providerName}${codexApi.sources?.length ? ` · ${codexApi.sources.map(s => s.shortLabel).join(' + ')}` : ''}\n${apiBal !== null ? `预估余额：${fmtApiDisplay(codexApi.estimatedBalanceCny, apiBal, apiUnit, 2)}\n` : '模式：纯本地日志推算（零 Key 请求）\n'}今日花费：${fmtApiDisplay(codexApi.todayCostCny, codexApi.todayCostUsd, apiUnit, 2)} · ${codexApi.todayRequests}次\n点击展开查看 API 账单`}
             >
               <span className="cap-api-tag">API</span>
-              <span>{apiBal !== null ? fmtApiMoney(apiBal, snap.config, codexApi, 2) : `今${fmtApiMoney(codexApi.todayCostUsd, snap.config, codexApi, 2)}`}</span>
+              <span>{apiBal !== null ? fmtApiDisplay(codexApi.estimatedBalanceCny, apiBal, apiUnit, 2) : `今${fmtApiDisplay(codexApi.todayCostCny, codexApi.todayCostUsd, apiUnit, 2)}`}</span>
             </button>
           )}
           {quotaBadges.map(b => {

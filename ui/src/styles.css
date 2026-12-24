@@ -864,6 +864,32 @@ body.mcp-body { background: var(--color-background-primary, #0b1120); color: var
 .api-src-tag.mixed { color: #c084fc; background: rgba(192, 132, 252, 0.15); border: 1px solid rgba(192, 132, 252, 0.34); }
 [data-theme='light'] .api-src-tag.dsh { color: #0369a1; }
 [data-theme='light'] .api-src-tag.mixed { color: #7e22ce; }
+.api-prov-wrap { position: relative; display: inline-flex; max-width: 100%; }
+.api-prov-trigger { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; padding: 2px 7px; border-radius: 8px; border: 1px solid var(--glass-border-soft); background: var(--glass-inset); color: var(--text-1); font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.16s ease; }
+.api-prov-trigger:hover, .api-prov-trigger.on { border-color: rgba(56, 189, 248, 0.52); background: rgba(56, 189, 248, 0.14); }
+.api-prov-menu { position: absolute; left: 0; top: calc(100% + 5px); min-width: 210px; max-width: 260px; padding: 4px; border-radius: 12px; background: var(--panel-solid, rgba(22, 26, 36, 0.96)); border: 1px solid var(--glass-border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36); backdrop-filter: blur(18px); z-index: 42; display: flex; flex-direction: column; gap: 2px; }
+[data-theme='light'] .api-prov-menu { background: rgba(255, 255, 255, 0.96); box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); }
+.api-prov-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--emerald); flex: 0 0 auto; }
+.api-prov-dot.off { background: var(--text-3); opacity: 0.6; }
+.api-scope-wrap { position: relative; }
+.api-scope-menu { position: absolute; right: 0; top: calc(100% + 5px); min-width: 150px; padding: 4px; border-radius: 12px; background: var(--panel-solid, rgba(22, 26, 36, 0.96)); border: 1px solid var(--glass-border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36); backdrop-filter: blur(18px); z-index: 40; display: flex; flex-direction: column; gap: 2px; }
+[data-theme='light'] .api-scope-menu { background: rgba(255, 255, 255, 0.96); box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); }
+.api-scope-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; border: none; background: transparent; color: var(--text-2); font-size: 11px; text-align: left; cursor: pointer; }
+.api-scope-item:hover { background: var(--glass-inset); color: var(--text-1); }
+.api-scope-item.on { background: rgba(56, 189, 248, 0.16); color: var(--cyan); font-weight: 700; }
+.api-unit-seg { display: inline-flex; align-items: center; padding: 2px; border-radius: 999px; background: var(--glass-inset); border: 1px solid var(--glass-border-soft); gap: 2px; }
+.api-unit-btn { border: none; background: transparent; color: var(--text-3); font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; cursor: pointer; line-height: 1.3; transition: all 0.15s ease; }
+.api-unit-btn.on { background: rgba(56, 189, 248, 0.22); color: var(--text-1); }
+.api-drawer-tabs { display: flex; gap: 5px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--glass-border-soft); }
+.api-mgr { display: flex; flex-direction: column; gap: 5px; }
+.api-mgr-title { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: var(--text-2); }
+.api-mgr-list { display: flex; flex-direction: column; gap: 4px; }
+.api-mgr-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border-radius: 9px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--glass-border-soft); }
+.api-mgr-del { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; padding: 3px 7px; border-radius: 7px; border: 1px solid rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.10); color: var(--rose); font-size: 10px; font-weight: 700; cursor: pointer; }
+.api-mgr-del:hover { background: rgba(251, 113, 133, 0.22); }
+.api-mgr-form { display: flex; flex-direction: column; gap: 5px; }
+.api-mgr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.api-mgr-form .inp { width: 100%; font-size: 11px; padding: 4px 7px; }
 .cap-api-pill {
   position: relative; z-index: 1; height: 24px; padding: 0 8px 0 3.5px; flex: 0 0 auto;
   border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; line-height: 1; cursor: pointer;

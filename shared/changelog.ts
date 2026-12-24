@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.4';
+export const APP_VERSION = '2.4.5';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.5',
+    date: '2026-12-24',
+    headline: '多 API 渠道独立监控、展开式选项卡 & 纯净人民币显示',
+    summary: '支持同时监控多个按量 API、各站独立倍率与人民币换算、一键切换站内余额，并新增手动添加/移除 API 管理（未启用按量 API 可按需更新）。',
+    url: `${RELEASES_URL}/tag/v2.4.5`,
+    items: [
+      { tag: 'feat', title: '多 API 自动检测与独立配置', desc: '自动识别 Codex、DeepSeek Harness、OpenCode 与 Claude Code 中的全部第三方按量 API，每个渠道可独立设置监测开关、计费倍率与站内换算人民币比例。' },
+      { tag: 'feat', title: '手动添加 / 删除 / 恢复 API 渠道', desc: '支持在抽屉与下拉菜单中手动添加自定义 API（接口地址、倍率、换算比例与渠道 ID），移除自动检测渠道不改动本机配置且可随时一键恢复。' },
+      { tag: 'ui', title: 'API 来源与会话视角均升级为展开选项卡', desc: '标题栏 API 来源与右侧视角（本渠道 / 仅 DSH / 仅 Codex / 全会话）统一改为悬浮玻璃下拉卡片，视觉更精简且支持单端独立查看。' },
+      { tag: 'ui', title: '纯净人民币主显示 + 站内余额一键切换', desc: '移除冗余汇率混排文案，默认纯净显示折合人民币 ¥，顶部支持一键切至「站内余额」；全会话视角同时彻底剔除官方内置与订阅会话。' }
+    ]
+  },
   {
     version: '2.4.4',
     date: '2026-12-24',

@@ -149,15 +149,14 @@ export class AiQuotaEngine {
     if (!cfg.codexApiVisible) return;
     try {
       const api = await this.codexApi.refresh(cfg, forceRefresh, this.host.getProxyPort(), () => this.host.onChanged());
-      const rate = cfg.codexApiCnyRate > 0 ? cfg.codexApiCnyRate : (api.siteCnyRate > 0 ? api.siteCnyRate : 7.2);
       const budgetCny = Math.max(0, Number(cfg.codexApiDailyBudgetCny) || 0);
-      if (budgetCny > 0 && api.todayCostUsd * rate >= budgetCny) {
-        const spent = api.todayCostUsd * rate;
+      if (budgetCny > 0 && api.todayCostCny >= budgetCny) {
+        const spent = api.todayCostCny;
         this.emitAlert('codex-api-daily-budget', spent >= budgetCny * 1.5 ? 'danger' : 'warn', '今日 AI API 花费超预算', `本地推算今日已用 ¥${spent.toFixed(2)}（预算 ¥${budgetCny}）`);
       }
       const low = Math.max(0, Number(cfg.codexApiLowBalanceUsd) || 0);
-      if (cfg.codexApiRemoteBalanceEnabled && low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
-        this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'AI API 余额偏低', `${api.providerName} 当前预估剩余 $${api.estimatedBalanceUsd.toFixed(2)}（低于预警线 $${low}）`);
+      if (api.remoteBalanceEnabled && low > 0 && api.estimatedBalanceUsd !== null && api.estimatedBalanceUsd <= low) {
+        this.emitAlert('codex-api-low-bal', api.estimatedBalanceUsd <= low * 0.35 ? 'danger' : 'warn', 'AI API 余额偏低', `${api.providerName} 当前预估剩余 ${api.displayUnit === 'site' ? `$${api.estimatedBalanceUsd.toFixed(2)}` : `¥${(api.estimatedBalanceCny ?? 0).toFixed(2)}`}`);
       }
       this.host.onChanged();
     } catch { /* ignore codex api errors */ }
@@ -293,15 +292,15 @@ export class AiQuotaEngine {
     return this.getSnapshot();
   }
 
-  async bindCodexApiKey(apiKey: string): Promise<AiQuotaSnapshot> {
-    this.codexApi.bindApiKey(apiKey);
+  async bindCodexApiKey(apiKey: string, providerKey?: string): Promise<AiQuotaSnapshot> {
+    this.codexApi.bindApiKey(apiKey, providerKey);
     await this.codexApi.refresh(this.host.getConfig(), true, this.host.getProxyPort());
     this.host.onChanged();
     return this.getSnapshot();
   }
 
-  unbindCodexApiKey(): AiQuotaSnapshot {
-    this.codexApi.unbindApiKey();
+  unbindCodexApiKey(providerKey?: string): AiQuotaSnapshot {
+    this.codexApi.unbindApiKey(providerKey);
     this.host.onChanged();
     return this.getSnapshot();
   }

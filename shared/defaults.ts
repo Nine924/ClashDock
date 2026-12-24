@@ -75,6 +75,11 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   codexApiDailyBudgetCny: 0,
   codexApiLowBalanceUsd: 2,
   codexApiScope: 'provider_only',
+  codexApiDisplayUnit: 'cny',
+  codexApiActiveProvider: '',
+  codexApiProfiles: {},
+  codexApiCustomProviders: [],
+  codexApiHiddenProviders: [],
   codexApiDshProvider: '',
   lastSeenVersion: ''
 };

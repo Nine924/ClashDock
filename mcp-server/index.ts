@@ -332,8 +332,8 @@ server.registerTool(
     else if (action === 'bind_manual') snap = (await callDaemon('/api/quota/bind-manual', 'POST', p)) ?? (await ensureLocalEngine()).bindManualQuotaCred(String(p.email || ''), String(p.rawJson || ''));
     else if (action === 'unbind_manual') snap = (await callDaemon('/api/quota/unbind-manual', 'POST', p)) ?? (await ensureLocalEngine()).unbindManualQuotaCred(String(p.email || ''));
     else if (action === 'manual_refresh') snap = (await callDaemon('/api/quota/manual-refresh', 'POST', p)) ?? await (await ensureLocalEngine()).manualRefreshQuotaAccount(String(p.email || ''));
-    else if (action === 'bind_codex_api') snap = (await callDaemon('/api/quota/codex-api-key', 'POST', p)) ?? await (await ensureLocalEngine()).bindCodexApiKey(String(p.apiKey || ''));
-    else if (action === 'unbind_codex_api') snap = (await callDaemon('/api/quota/codex-api-key', 'POST', { clear: true })) ?? (await ensureLocalEngine()).unbindCodexApiKey();
+    else if (action === 'bind_codex_api') snap = (await callDaemon('/api/quota/codex-api-key', 'POST', p)) ?? await (await ensureLocalEngine()).bindCodexApiKey(String(p.apiKey || ''), p.providerKey ? String(p.providerKey) : undefined);
+    else if (action === 'unbind_codex_api') snap = (await callDaemon('/api/quota/codex-api-key', 'POST', { clear: true, providerKey: p.providerKey })) ?? (await ensureLocalEngine()).unbindCodexApiKey(p.providerKey ? String(p.providerKey) : undefined);
     return { content: [{ type: 'text', text: 'ok' }], structuredContent: (snap ?? await getSnap()) as any };
   }
 );

@@ -486,8 +486,8 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.handle('quota:bind-manual', (_e, p: { email: string; rawJson: string }) => engine.bindManualQuotaCred(p.email, p.rawJson));
     ipcMain.handle('quota:unbind-manual', (_e, email: string) => engine.unbindManualQuotaCred(email));
     ipcMain.handle('quota:manual-refresh', (_e, email: string) => engine.manualRefreshQuotaAccount(email));
-    ipcMain.handle('quota:bind-codex-api', (_e, apiKey: string) => engine.bindCodexApiKey(apiKey));
-    ipcMain.handle('quota:unbind-codex-api', () => engine.unbindCodexApiKey());
+    ipcMain.handle('quota:bind-codex-api', (_e, apiKey: string, providerKey?: string) => engine.bindCodexApiKey(apiKey, providerKey));
+    ipcMain.handle('quota:unbind-codex-api', (_e, providerKey?: string) => engine.unbindCodexApiKey(providerKey));
     ipcMain.handle('app:open-recharge', () => openRechargePage());
     ipcMain.handle('app:open-url', (_e, url: string) => openSafeExternalUrl(url));
     ipcMain.handle('app:update-info', () => updater.getInfo());

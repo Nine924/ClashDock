@@ -310,7 +310,7 @@ export class BillingMeterEngine {
     const prevApiOn = Boolean(this.config.codexApiVisible);
     this.config = { ...this.config, ...clean };
     this.store.saveConfig(this.config);
-    if ((clean.codexApiVisible === true && !prevApiOn) || (this.config.codexApiVisible && clean.codexApiDshProvider !== undefined)) {
+    if ((clean.codexApiVisible === true && !prevApiOn) || (this.config.codexApiVisible && (clean.codexApiDshProvider !== undefined || clean.codexApiProfiles !== undefined || clean.codexApiCustomProviders !== undefined || clean.codexApiHiddenProviders !== undefined))) {
       void this.quotaEngine.refreshCodexApi(clean.codexApiVisible === true && !prevApiOn);
     }
     if (clean.syncIntervalMin && clean.syncIntervalMin !== prevInterval) this.resetSyncTimer();
@@ -1053,12 +1053,12 @@ export class BillingMeterEngine {
     await this.quotaEngine.manualRefreshAccount(email);
     return this.getSnapshot(true);
   }
-  async bindCodexApiKey(apiKey: string): Promise<MonitorSnapshot> {
-    await this.quotaEngine.bindCodexApiKey(apiKey);
+  async bindCodexApiKey(apiKey: string, providerKey?: string): Promise<MonitorSnapshot> {
+    await this.quotaEngine.bindCodexApiKey(apiKey, providerKey);
     return this.getSnapshot(true);
   }
-  unbindCodexApiKey(): MonitorSnapshot {
-    this.quotaEngine.unbindCodexApiKey();
+  unbindCodexApiKey(providerKey?: string): MonitorSnapshot {
+    this.quotaEngine.unbindCodexApiKey(providerKey);
     return this.getSnapshot(true);
   }
 

@@ -1,6 +1,20 @@
-import type { CodexApiSnapshot, MonitorConfig } from '@shared/types';
+import type { ApiDisplayUnit, CodexApiSnapshot, MonitorConfig } from '@shared/types';
+
+export function resolveApiDisplayUnit(cfg?: Partial<MonitorConfig> | null, api?: Partial<CodexApiSnapshot> | null): ApiDisplayUnit {
+  if (api?.displayUnit === 'site' || api?.displayUnit === 'cny') return api.displayUnit;
+  if (cfg?.codexApiDisplayUnit === 'site' || cfg?.codexApiDisplayUnit === 'cny') return cfg.codexApiDisplayUnit;
+  return cfg?.codexApiCurrency === 'usd' ? 'site' : 'cny';
+}
+
+export function fmtApiDisplay(cny: number | null | undefined, site: number | null | undefined, unit: ApiDisplayUnit = 'cny', digits = 2): string {
+  const val = unit === 'site' ? site : cny;
+  if (val === null || val === undefined || !Number.isFinite(val)) return '--';
+  return unit === 'site' ? `$${val.toFixed(digits)}` : `¥${val.toFixed(digits)}`;
+}
 
 export function resolveApiCnyRate(cfg?: Partial<MonitorConfig> | null, api?: Partial<CodexApiSnapshot> | null): number {
+  const eff = Number(api?.effectiveCnyRate) || 0;
+  if (eff > 0) return eff;
   const custom = Number(cfg?.codexApiCnyRate) || 0;
   if (custom > 0) return custom;
   const site = Number(api?.siteCnyRate) || 0;
@@ -10,7 +24,7 @@ export function resolveApiCnyRate(cfg?: Partial<MonitorConfig> | null, api?: Par
 
 export function fmtApiMoney(usd: number | null | undefined, cfg?: Partial<MonitorConfig> | null, api?: Partial<CodexApiSnapshot> | null, digits = 2): string {
   if (usd === null || usd === undefined || !Number.isFinite(usd)) return '--';
-  if ((cfg?.codexApiCurrency || 'cny') === 'usd') return `$${usd.toFixed(digits)}`;
+  if (resolveApiDisplayUnit(cfg, api) === 'site') return `$${usd.toFixed(digits)}`;
   return `¥${(usd * resolveApiCnyRate(cfg, api)).toFixed(digits)}`;
 }
 
