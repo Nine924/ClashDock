@@ -305,6 +305,10 @@ export class AiQuotaEngine {
     return this.getSnapshot();
   }
 
+  probeCodexApiFingerprint(req: import('../../shared/types').FingerprintProbeRequest) {
+    return this.codexApi.probeFingerprint(this.host.getConfig(), req, this.host.getProxyPort());
+  }
+
   async manualRefreshAccount(email: string): Promise<AiQuotaSnapshot> {
     if (!this.host.getConfig().quotaManualRefreshEnabled) {
       throw new Error('请先在额度设置中显式开启“单号手动刷新”高级开关');

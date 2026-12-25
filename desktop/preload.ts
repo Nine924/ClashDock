@@ -32,6 +32,7 @@ export interface DesktopBridge {
   manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
   bindCodexApiKey: (apiKey: string, providerKey?: string) => Promise<MonitorSnapshot>;
   unbindCodexApiKey: (providerKey?: string) => Promise<MonitorSnapshot>;
+  probeCodexApiFingerprint: (req: import('../shared/types').FingerprintProbeRequest) => Promise<import('../shared/types').FingerprintProbeResult>;
   openRecharge: () => Promise<void>;
   openExternalUrl: (url: string) => Promise<void>;
   getUpdateInfo: () => Promise<UpdateInfo>;
@@ -91,6 +92,7 @@ const bridge: DesktopBridge = {
   manualRefreshQuotaAccount: (email) => ipcRenderer.invoke('quota:manual-refresh', email),
   bindCodexApiKey: (apiKey, providerKey) => ipcRenderer.invoke('quota:bind-codex-api', apiKey, providerKey),
   unbindCodexApiKey: (providerKey) => ipcRenderer.invoke('quota:unbind-codex-api', providerKey),
+  probeCodexApiFingerprint: (req) => ipcRenderer.invoke('quota:probe-codex-api-fp', req),
   openRecharge: () => ipcRenderer.invoke('app:open-recharge'),
   openExternalUrl: (url) => ipcRenderer.invoke('app:open-url', url),
   getUpdateInfo: () => ipcRenderer.invoke('app:update-info'),

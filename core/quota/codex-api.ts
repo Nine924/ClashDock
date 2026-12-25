@@ -4,12 +4,13 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import tls from 'node:tls';
-import type { ApiClientSource, CodexApiSnapshot, MonitorConfig } from '../../shared/types';
+import type { ApiClientSource, CodexApiSnapshot, FingerprintProbeRequest, FingerprintProbeResult, MonitorConfig } from '../../shared/types';
 import { todayKey } from '../store';
 import { buildMultiApiSnapshot, resolveProviderRuntime } from './codex-api-helpers';
 import { parseNewApiPricing, type ProviderPricingData } from './codex-api-pricing';
 import { CodexApiVault, readSystemEnvVar } from './codex-api-vault';
 import { DshSessionScanner, readDshApiConfig, readDshCredentialRef, type ParsedDshConfig } from './dsh-api-reader';
+import { runModelFingerprintProbe } from './model-fingerprint';
 import { discoverAllApiProviders, type DiscoveredApiProvider, type MultiApiDiscoveryResult } from './multi-api-discovery';
 
 interface ParsedTurn {
@@ -18,6 +19,8 @@ interface ParsedTurn {
   source: ApiClientSource;
   provider: string;
   model: string;
+  requestedModel?: string;
+  responseId?: string;
   inputTokens: number;
   cachedInputTokens: number;
   cacheWriteTokens: number;
@@ -154,6 +157,8 @@ function parseSessionFile(filePath: string): ParsedTurn[] {
         turns.push({
           ts, date: todayKey(new Date(ts)), source: 'codex',
           provider, model: String(p.model || curModel || 'unknown'),
+          requestedModel: curModel || undefined,
+          responseId: p.response_id ? String(p.response_id) : undefined,
           inputTokens: Number(u.input_tokens) || 0,
           cachedInputTokens: Number(u.cached_input_tokens) || 0,
           cacheWriteTokens: Number(u.cache_write_input_tokens) || 0,
@@ -230,6 +235,26 @@ export class CodexApiMonitor {
     const prov = this.discovery.providers.find(x => x.key === key);
     if (prov?.codexProviderIds[0]) this.vault.remove(prov.codexProviderIds[0]);
     this.balanceMap.delete(key);
+  }
+
+  async probeFingerprint(monCfg: MonitorConfig, req: FingerprintProbeRequest, proxyPort?: number): Promise<FingerprintProbeResult> {
+    this.parsedDsh = readDshApiConfig();
+    this.discovery = discoverAllApiProviders(this.parsedDsh, {
+      customProviders: monCfg.codexApiCustomProviders,
+      hiddenProviders: monCfg.codexApiHiddenProviders
+    });
+    const list = this.discovery.providers;
+    const p = (req.providerKey && req.providerKey !== '__all__' ? list.find(x => x.key === req.providerKey) : null)
+      || list.find(x => x.key === this.discovery.primaryKey) || list[0];
+    if (!p || !p.baseUrl) throw new Error('未找到可用的 API 渠道地址');
+    const model = (req.model || p.activeModel || '').trim();
+    if (!model) throw new Error('请输入或选择要检测的模型 ID');
+    const apiKey = (req.tempApiKey || '').trim() || this.resolveKeyForProvider(p).key;
+    if (!apiKey) throw new Error('未检测到可用 API Key，请在下方粘贴临时测试 Key 或先配置渠道 Key');
+    return runModelFingerprintProbe({
+      providerKey: p.key, providerName: p.name, baseUrl: p.baseUrl, apiKey,
+      model, mode: req.mode === 'deep' ? 'deep' : 'quick', proxyPort
+    });
   }
 
   private scanSessions(): ParsedTurn[] {

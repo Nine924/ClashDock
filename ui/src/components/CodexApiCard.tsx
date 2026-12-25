@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, Coins, ExternalLink, Plus, ShieldCheck, SlidersHorizontal } from 'lucide-react';
-import type { CodexApiScope, CodexApiSnapshot, MonitorConfig } from '@shared/types';
+import { AlertTriangle, Check, ChevronDown, Coins, ExternalLink, Fingerprint, Plus, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import type { CodexApiScope, CodexApiSnapshot, FingerprintProbeRequest, FingerprintProbeResult, MonitorConfig } from '@shared/types';
 import { fmtApiDisplay, fmtRelTime, resolveApiDisplayUnit } from '../format';
+import { ApiFingerprintPanel } from './ApiFingerprintPanel';
 import { CodexApiDrawer } from './CodexApiDrawer';
 import { CodexApiManager } from './CodexApiManager';
 
@@ -18,6 +19,7 @@ interface Props {
   onUpdateConfig: (patch: Partial<MonitorConfig>) => Promise<void>;
   onBindKey: (apiKey: string, providerKey?: string) => Promise<void>;
   onUnbindKey: (providerKey?: string) => Promise<void>;
+  onProbeFingerprint?: (req: FingerprintProbeRequest) => Promise<FingerprintProbeResult>;
   onOpenUrl: (url: string) => void;
 }
 
@@ -33,13 +35,13 @@ export function fmtTokens(n: number): string {
   return String(Math.round(n));
 }
 
-export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindKey, onOpenUrl }: Props) {
+export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindKey, onProbeFingerprint, onOpenUrl }: Props) {
   const [showDrawer, setShowDrawer] = useState(false);
+  const [showFp, setShowFp] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'config' | 'manage'>('config');
   const [showScopeMenu, setShowScopeMenu] = useState(false);
   const [showProvMenu, setShowProvMenu] = useState(false);
   const [hoverDay, setHoverDay] = useState<number | null>(null);
-  const [srcFilter, setSrcFilter] = useState<'all' | 'codex' | 'dsh'>('all');
   const scopeRef = useRef<HTMLDivElement | null>(null);
   const provRef = useRef<HTMLDivElement | null>(null);
 
@@ -82,15 +84,20 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
   const focusDay = hoverDay !== null ? api.daily7d[hoverDay] : api.daily7d[api.daily7d.length - 1];
   const curScopeOpt = SCOPE_OPTIONS.find(o => o.value === api.scope) || SCOPE_OPTIONS[0];
   const provList = api.providers || [];
+  const toggleClientScope = (srcId: string) => {
+    const target: CodexApiScope = srcId === 'dsh' ? 'dsh_only' : 'codex_only';
+    void onUpdateConfig({ codexApiScope: api.scope === target ? 'provider_only' : target });
+  };
+  const isClientExclusive = (srcId: string) => (api.scope === 'codex_only' && srcId === 'codex') || (api.scope === 'dsh_only' && srcId === 'dsh');
+  const isClientMuted = (srcId: string) => (api.scope === 'codex_only' && srcId !== 'codex') || (api.scope === 'dsh_only' && srcId !== 'dsh');
 
   return (
     <div className={`card q-card codex-api-card ${balTone}`}>
-      <div className="q-card-top">
-        <div className="q-id">
-          <span className={`q-dot ${api.hasApiKey || api.totalRequests > 0 ? 'live' : ''}`} />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-              <span className="q-prov api">API 按量</span>
+      <div className="api-card-head">
+        <div className="api-head-row">
+          <div className="api-head-left">
+            <span className={`q-dot ${api.hasApiKey || api.totalRequests > 0 ? 'live' : ''}`} />
+            <span className="q-prov api" style={{ flex: '0 0 auto' }}>API 按量</span>
               <div className="api-prov-wrap" ref={provRef}>
                 <button
                   type="button"
@@ -146,18 +153,50 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                   </div>
                 )}
               </div>
-              {(api.sources || []).map(s => (
+            {api.activeModel && api.activeProviderKey !== '__all__' && (
+              <span className="q-tier pro api-model-pill" title={`当前视角最近使用模型：${api.activeModel}（无对话记录时显示配置默认模型）`}>{api.activeModel}</span>
+            )}
+          </div>
+          <div className="api-head-actions">
+            {onProbeFingerprint && (
+              <button
+                className={`q-icon ${showFp ? 'on' : ''}`}
+                style={{ position: 'relative' }}
+                title={`模型指纹验真（${api.passiveFingerprint?.verdict === 'fail' ? '本地体检发现异常' : api.passiveFingerprint?.verdict === 'warn' ? '本地体检有存疑项' : '点击查看本地体检与主动探针'}）`}
+                onClick={() => { setShowDrawer(false); setShowFp(v => !v); }}
+              >
+                <Fingerprint size={12} />
+                {api.passiveFingerprint && api.passiveFingerprint.verdict !== 'pass' && (
+                  <span className={`api-fp-dot ${api.passiveFingerprint.verdict}`} />
+                )}
+              </button>
+            )}
+            <button className={`q-icon ${showDrawer ? 'on' : ''}`} title="配置该 API 独立倍率、人民币换算比例与提醒" onClick={() => { setShowFp(false); setShowDrawer(v => !v); }}>
+              <SlidersHorizontal size={12} />
+            </button>
+            {api.siteUrl && (
+              <button className="q-icon" title={`打开 ${api.providerName} 控制台/充值`} onClick={() => onOpenUrl(api.siteUrl)}>
+                <ExternalLink size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="api-head-sub">
+          <div className="api-head-meta">
+            {(api.sources || []).map(s => {
+              const canToggle = s.id === 'codex' || s.id === 'dsh';
+              const on = isClientExclusive(s.id), off = isClientMuted(s.id);
+              return canToggle ? (
+                <button key={s.id} type="button" className={`api-src-tag api-src-btn ${s.id}${on ? ' on' : ''}${off ? ' off' : ''}`} title={on ? `当前统计视角：仅 ${s.label}（再次点击恢复「本渠道」）` : `点击切换统计视角为「仅 ${s.label}」`} onClick={() => toggleClientScope(s.id)}>{s.shortLabel}</button>
+              ) : (
                 <span key={s.id} className={`api-src-tag ${s.id}`} title={`${s.label} · 渠道 ${s.providerName || s.providerId}`}>{s.shortLabel}</span>
-              ))}
-              {api.activeModel && api.activeProviderKey !== '__all__' && <span className="q-tier pro">{api.activeModel}</span>}
-            </div>
-            <div className="q-sub tabular">
+              );
+            })}
+            <div className="q-sub tabular" style={{ marginTop: 0 }}>
               {api.remoteBalanceEnabled ? '远程余额同步已开启' : '纯本地日志推算 · 零 Key 请求'}
               {api.pricingCount > 0 ? ` · ${api.pricingCount} 项公开定价` : ' · 内置参考单价'}
             </div>
           </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <div className="api-scope-wrap" ref={scopeRef}>
             <button
               type="button"
@@ -178,7 +217,6 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                     className={`api-scope-item ${api.scope === opt.value ? 'on' : ''}`}
                     onClick={() => {
                       setShowScopeMenu(false);
-                      setSrcFilter('all');
                       void onUpdateConfig({ codexApiScope: opt.value });
                     }}
                   >
@@ -192,14 +230,6 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
               </div>
             )}
           </div>
-          <button className={`q-icon ${showDrawer ? 'on' : ''}`} title="配置该 API 独立倍率、人民币换算比例与提醒" onClick={() => setShowDrawer(v => !v)}>
-            <SlidersHorizontal size={12} />
-          </button>
-          {api.siteUrl && (
-            <button className="q-icon" title={`打开 ${api.providerName} 控制台/充值`} onClick={() => onOpenUrl(api.siteUrl)}>
-              <ExternalLink size={12} />
-            </button>
-          )}
         </div>
       </div>
 
@@ -207,7 +237,9 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
         <div className="api-hero-top">
           <span className="api-hero-lbl">
             {balSite !== null ? <Coins size={12} color="var(--emerald)" /> : <ShieldCheck size={12} color="var(--emerald)" />}
-            {balSite !== null ? (unit === 'site' ? '站内实时预估余额' : '折合人民币预估余额') : (unit === 'site' ? '今日站内额度消耗' : '今日 API 本地推算花费')}
+            {balSite !== null
+              ? (unit === 'site' ? '站内实时预估余额' : '折合人民币预估余额')
+              : (api.remoteBalanceEnabled && !api.balanceError ? '正在同步远程余额…' : (unit === 'site' ? '今日站内额度消耗' : '今日 API 本地推算花费'))}
           </span>
           <div className="api-unit-seg" title="切换显示人民币或中转站站内余额/额度">
             <button type="button" className={`api-unit-btn ${unit === 'cny' ? 'on' : ''}`} onClick={() => void onUpdateConfig({ codexApiDisplayUnit: 'cny' })}>¥ 人民币</button>
@@ -254,17 +286,18 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
         </div>
       </div>
 
-      {(api.sources?.length || 0) > 1 && api.scope !== 'dsh_only' && api.scope !== 'codex_only' && (
+      {(api.sources?.length || 0) > 1 && (
         <div className="api-src-row tabular">
           {api.sources!.map(s => {
-            const active = srcFilter === s.id;
+            const on = isClientExclusive(s.id);
+            const off = isClientMuted(s.id);
             return (
               <button
                 key={s.id}
                 type="button"
-                className={`api-src-chip ${active ? 'on' : ''}`}
-                title={`点击${active ? '取消筛选' : `仅查看 ${s.label} 模型明细`}`}
-                onClick={() => setSrcFilter(active ? 'all' : (s.id === 'dsh' ? 'dsh' : 'codex'))}
+                className={`api-src-chip ${s.id}${on ? ' on' : ''}${off ? ' off' : ''}`}
+                title={on ? `当前统计视角：仅 ${s.label}（再次点击恢复「本渠道」）` : `点击切换统计视角为「仅 ${s.label}」`}
+                onClick={() => toggleClientScope(s.id)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
                   <span className={`api-src-tag ${s.id}`}>{s.shortLabel}</span>
@@ -279,6 +312,9 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
         </div>
       )}
 
+      {showFp && onProbeFingerprint && (
+        <ApiFingerprintPanel api={api} onProbe={onProbeFingerprint} />
+      )}
       {showDrawer && (
         <CodexApiDrawer api={api} config={config} initialTab={drawerTab} onUpdateConfig={onUpdateConfig} onBindKey={onBindKey} onUnbindKey={onUnbindKey} />
       )}
@@ -307,13 +343,11 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
 
       <div className="api-models">
         <div className="q-chart-head tabular" style={{ marginBottom: 4 }}>
-          <span>分模型消耗（{srcFilter === 'all' ? curScopeOpt.label : (srcFilter === 'dsh' ? '仅 DSH' : '仅 Codex')}）</span>
+          <span>分模型消耗（{curScopeOpt.label}）</span>
           <span>累计 {fmtTokens(api.totalTokens)} · {fmtVal(api.totalCostCny, api.totalCostUsd, 2)}</span>
         </div>
         {(() => {
-          const rows = srcFilter === 'all'
-            ? api.modelBreakdown
-            : api.modelBreakdown.filter(m => m.sources?.includes(srcFilter));
+          const rows = api.modelBreakdown;
           if (rows.length === 0) {
             return (
               <div style={{ fontSize: 10.5, color: 'var(--text-3)', padding: '6px 0', textAlign: 'center', lineHeight: 1.5 }}>
@@ -330,9 +364,12 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                 return (
                   <div key={`${m.providerKey || ''}:${m.model}`} className="api-model-row tabular">
                     {tagTxt && <span className={`api-src-tag ${tagCls}`}>{tagTxt}</span>}
-                    <span className="node-name" title={`${m.model}${m.providerName ? ` (${m.providerName})` : ''} · 输入 ${fmtTokens(m.inputTokens)} / 缓存 ${fmtTokens(m.cachedInputTokens)} / 输出 ${fmtTokens(m.outputTokens)}${m.effectiveRatio ? ` · 倍率 ${m.effectiveRatio}x` : ''}`}>
+                    <span className="node-name" title={`${m.model}${m.providerName ? ` (${m.providerName})` : ''} · 输入 ${fmtTokens(m.inputTokens)} / 缓存 ${fmtTokens(m.cachedInputTokens)} / 输出 ${fmtTokens(m.outputTokens)}${m.effectiveRatio ? ` · 倍率 ${m.effectiveRatio}x` : ''}${m.fpNotes?.length ? `\n指纹体检：${m.fpNotes.join('；')}` : ''}`}>
                       {m.model}
                     </span>
+                    {m.fpStatus && m.fpStatus !== 'pass' && (
+                      <span className={`api-fp-mini ${m.fpStatus}`} title={m.fpNotes?.join('；')} onClick={() => setShowFp(true)}>{m.fpStatus === 'fail' ? '异常' : '存疑'}</span>
+                    )}
                     <span style={{ color: 'var(--text-3)', fontSize: 10 }}>
                       {m.requests}次 · {fmtTokens(m.totalTokens)} · 缓{hit}%{m.effectiveRatio ? ` · ${m.effectiveRatio}x` : ''}
                     </span>

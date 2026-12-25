@@ -39,6 +39,7 @@ declare global {
       manualRefreshQuotaAccount: (email: string) => Promise<MonitorSnapshot>;
       bindCodexApiKey: (apiKey: string, providerKey?: string) => Promise<MonitorSnapshot>;
       unbindCodexApiKey: (providerKey?: string) => Promise<MonitorSnapshot>;
+      probeCodexApiFingerprint: (req: import('@shared/types').FingerprintProbeRequest) => Promise<import('@shared/types').FingerprintProbeResult>;
       openRecharge: () => Promise<void>;
       openExternalUrl: (url: string) => Promise<void>;
       getUpdateInfo: () => Promise<UpdateInfo>;
@@ -210,6 +211,11 @@ function DesktopApp() {
       onManualRefreshQuotaAccount={async (email) => { await window.vpnBridge?.manualRefreshQuotaAccount(email); }}
       onBindCodexApiKey={async (k, pk) => { await window.vpnBridge?.bindCodexApiKey(k, pk); }}
       onUnbindCodexApiKey={async (pk) => { await window.vpnBridge?.unbindCodexApiKey(pk); }}
+      onProbeCodexApiFingerprint={async (req) => {
+        const res = await window.vpnBridge?.probeCodexApiFingerprint(req);
+        if (!res) throw new Error('桌面桥接未就绪');
+        return res;
+      }}
       onOpenRecharge={() => void window.vpnBridge?.openRecharge()}
       updateInfo={updateInfo}
       openChangelogReq={openChangelogReq}

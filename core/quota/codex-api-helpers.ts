@@ -1,4 +1,4 @@
-import type { ApiClientSource, ApiDisplayUnit, ApiProviderSettings, ApiProviderSummary, CodexApiDailyStat, CodexApiModelStat, CodexApiScope, CodexApiSnapshot, CodexApiSourceStat, DshProviderOption, MonitorConfig } from '../../shared/types';
+import type { ApiClientSource, ApiDisplayUnit, ApiProviderSettings, ApiProviderSummary, CodexApiDailyStat, CodexApiModelStat, CodexApiScope, CodexApiSnapshot, CodexApiSourceStat, DshProviderOption, MonitorConfig, PassiveFingerprintSummary } from '../../shared/types';
 import { todayKey } from '../store';
 import { priceCodexTurn, resolveModelGroupRatio, type ProviderPricingData } from './codex-api-pricing';
 import type { DshProviderInfo } from './dsh-api-reader';
@@ -68,6 +68,8 @@ export interface GenericTurn {
   source: ApiClientSource;
   provider: string;
   model: string;
+  requestedModel?: string;
+  responseId?: string;
   inputTokens: number;
   cachedInputTokens: number;
   cacheWriteTokens: number;
@@ -99,6 +101,19 @@ function matchTurnProvider(t: GenericTurn, list: DiscoveredApiProvider[]): Disco
   return null;
 }
 
+function normModelCore(m: string): string {
+  return m.toLowerCase().replace(/^[^/]+\//, '').replace(/-(?:20\d{2}[-]?\d{2}[-]?\d{2}|latest|preview|exp|beta|v\d+.*)$/i, '').trim();
+}
+function isModelMismatch(req?: string, ret?: string): boolean {
+  if (!req || !ret || req === 'unknown' || ret === 'unknown') return false;
+  const a = normModelCore(req), b = normModelCore(ret);
+  if (!a || !b || a === b || a.includes(b) || b.includes(a)) return false;
+  return true;
+}
+function isReasoningModelName(m: string): boolean {
+  return /(?:^|[-/])(o1|o3|o4|r1|reasoner|thinking|gpt-5|gpt-6|gemini-3|gemini-4|claude-.*(opus|sonnet-4|3-7|3\.7))/i.test(m);
+}
+
 export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot {
   const { monCfg, discovery, codexTurns, dshTurns, dshProvidersRaw, pricingMap, balanceMap, resolveKey, lastError } = args;
   const scope = normalizeApiScope(monCfg.codexApiScope);
@@ -121,6 +136,7 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     const kInfo = rt.remoteBalanceEnabled ? resolveKey(p) : { key: '', source: 'none' as const };
     let tUsd = 0, tTok = 0, tReq = 0, mUsd = 0, totUsd = 0, totTok = 0, totReq = 0, sinceBal = 0;
     let lastAt: number | null = null;
+    let lastModel = '';
     for (const t of allRawTurns) {
       if (scope === 'dsh_only' && t.source !== 'dsh') continue;
       if (scope === 'codex_only' && t.source !== 'codex') continue;
@@ -128,7 +144,10 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
       if (!hit) continue;
       const cost = priceCodexTurn(t.model, t, table, rt.effectiveGroupRatio, rt.autoGroupMode);
       totUsd += cost; totTok += t.totalTokens; totReq += 1;
-      if (lastAt === null || t.ts > lastAt) lastAt = t.ts;
+      if (lastAt === null || t.ts >= lastAt) {
+        lastAt = t.ts;
+        if (t.model && t.model !== 'unknown') lastModel = t.model;
+      }
       if (balEntry?.at && t.ts > balEntry.at) sinceBal += cost;
       if (t.date === today) { tUsd += cost; tTok += t.totalTokens; tReq += 1; }
       if (t.date.startsWith(monthPrefix)) mUsd += cost;
@@ -138,9 +157,10 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     const offTot = rt.remoteBalanceEnabled ? (balEntry?.res.totalUsd ?? null) : null;
     const offUsed = rt.remoteBalanceEnabled ? (balEntry?.res.usedUsd ?? null) : null;
     const rate = rt.effectiveCnyRate;
+    const fallbackModel = (scope === 'dsh_only' && !p.dshProviderIds.length) || (scope === 'codex_only' && !p.codexProviderIds.length) ? '' : p.activeModel;
     return {
       key: p.key, name: p.name, origin: p.origin, baseUrl: p.baseUrl,
-      siteUrl: pricing?.siteUrl || p.origin, activeModel: p.activeModel,
+      siteUrl: pricing?.siteUrl || p.origin, activeModel: lastModel || fallbackModel,
       clients: p.clients, codexProviderIds: p.codexProviderIds, dshProviderIds: p.dshProviderIds,
       enabled: rt.enabled, isManual: Boolean(p.isManual), pricingSyncedAt: pricingAt || null, pricingCount: table.size,
       siteCnyRate: rt.siteCnyRate, effectiveCnyRate: rate,
@@ -162,16 +182,18 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
   });
 
   const reqKey = (monCfg.codexApiActiveProvider || '').trim();
-  const activeKey = reqKey === '__all__'
-    ? '__all__'
-    : (provSummaries.some(p => p.key === reqKey) ? reqKey : (discovery.primaryKey || provSummaries[0]?.key || '__all__'));
+  const activeKey = provSummaries.length === 1
+    ? provSummaries[0].key
+    : reqKey === '__all__'
+      ? '__all__'
+      : (provSummaries.some(p => p.key === reqKey) ? reqKey : (discovery.primaryKey || provSummaries[0]?.key || '__all__'));
   const activeProv = activeKey === '__all__' ? null : provSummaries.find(p => p.key === activeKey) || null;
   const activeSet = new Set(activeProv ? [activeProv.key] : provSummaries.filter(p => p.enabled).map(p => p.key));
   const primaryInfo = discovery.primaryKey ? rtByKey.get(discovery.primaryKey) : undefined;
   const emptyTable = new Map();
 
   const dayMap = new Map<string, CodexApiDailyStat>();
-  const modelMap = new Map<string, CodexApiModelStat & { _src: Set<ApiClientSource> }>();
+  const modelMap = new Map<string, CodexApiModelStat & { _src: Set<ApiClientSource>; _mm: number }>();
   const makeSrc = (id: ApiClientSource, cfgd: boolean, pid: string, pname: string): CodexApiSourceStat => ({
     id, label: id === 'codex' ? 'Codex' : id === 'dsh' ? 'DeepSeek Harness' : id, shortLabel: id === 'codex' ? 'Codex' : id === 'dsh' ? 'DSH' : id,
     configured: cfgd, providerId: pid, providerName: pname,
@@ -190,8 +212,6 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
   let lastTurnAt: number | null = null;
 
   for (const t of allRawTurns) {
-    if (scope === 'dsh_only' && t.source !== 'dsh') continue;
-    if (scope === 'codex_only' && t.source !== 'codex') continue;
     const mp = matchTurnProvider(t, discovery.providers);
     if (!mp) continue;
     if (scope !== 'all_sessions' && !activeSet.has(mp.key)) continue;
@@ -201,24 +221,27 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     const costUsd = info ? priceCodexTurn(t.model, t, table, info.rt.effectiveGroupRatio, info.rt.autoGroupMode) : priceCodexTurn(t.model, t, table, 1, false);
     const rate = info ? info.rt.effectiveCnyRate : 7.2;
     const costCny = costUsd * rate;
-    totalUsd += costUsd; totalCny += costCny; totalTokens += t.totalTokens; totalRequests += 1;
-    sumIn += t.inputTokens; sumCached += t.cachedInputTokens; sumOut += t.outputTokens; sumReason += t.reasoningTokens;
-    if (lastTurnAt === null || t.ts > lastTurnAt) lastTurnAt = t.ts;
     const isToday = t.date === today, isMonth = t.date.startsWith(monthPrefix);
-    if (isToday) { todayUsd += costUsd; todayCny += costCny; todayTokens += t.totalTokens; todayRequests += 1; }
-    if (isMonth) { monthUsd += costUsd; monthCny += costCny; monthTokens += t.totalTokens; }
-    const d = dayMap.get(t.date) || { date: t.date, requests: 0, totalTokens: 0, costUsd: 0, costCny: 0 };
-    d.requests += 1; d.totalTokens += t.totalTokens; d.costUsd += costUsd; d.costCny = (d.costCny || 0) + costCny;
-    dayMap.set(t.date, d);
     let s = srcMap.get(t.source);
     if (!s) { s = makeSrc(t.source, false, t.provider, mp?.name || t.provider || t.source); srcMap.set(t.source, s); }
     s.totalRequests += 1; s.totalTokens += t.totalTokens; s.totalCostUsd += costUsd; s.totalCostCny = (s.totalCostCny || 0) + costCny;
     if (isToday) { s.todayRequests += 1; s.todayTokens += t.totalTokens; s.todayCostUsd += costUsd; s.todayCostCny = (s.todayCostCny || 0) + costCny; }
     if (isMonth) { s.monthCostUsd += costUsd; s.monthCostCny = (s.monthCostCny || 0) + costCny; }
+    if (scope === 'dsh_only' && t.source !== 'dsh') continue;
+    if (scope === 'codex_only' && t.source !== 'codex') continue;
+    totalUsd += costUsd; totalCny += costCny; totalTokens += t.totalTokens; totalRequests += 1;
+    sumIn += t.inputTokens; sumCached += t.cachedInputTokens; sumOut += t.outputTokens; sumReason += t.reasoningTokens;
+    if (lastTurnAt === null || t.ts > lastTurnAt) lastTurnAt = t.ts;
+    if (isToday) { todayUsd += costUsd; todayCny += costCny; todayTokens += t.totalTokens; todayRequests += 1; }
+    if (isMonth) { monthUsd += costUsd; monthCny += costCny; monthTokens += t.totalTokens; }
+    const d = dayMap.get(t.date) || { date: t.date, requests: 0, totalTokens: 0, costUsd: 0, costCny: 0 };
+    d.requests += 1; d.totalTokens += t.totalTokens; d.costUsd += costUsd; d.costCny = (d.costCny || 0) + costCny;
+    dayMap.set(t.date, d);
     const mk = (activeKey === '__all__' || scope === 'all_sessions') ? `${mp.key}::${t.model}` : t.model;
-    const m = modelMap.get(mk) || { model: t.model, providerKey: mp?.key, providerName: mp?.name, requests: 0, inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0, costUsd: 0, costCny: 0, effectiveRatio: ratio, _src: new Set<ApiClientSource>() };
+    const m = modelMap.get(mk) || { model: t.model, providerKey: mp?.key, providerName: mp?.name, requests: 0, inputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0, costUsd: 0, costCny: 0, effectiveRatio: ratio, _src: new Set<ApiClientSource>(), _mm: 0 };
     m.requests += 1; m.inputTokens += t.inputTokens; m.cachedInputTokens += t.cachedInputTokens; m.cacheWriteTokens += t.cacheWriteTokens;
     m.outputTokens += t.outputTokens; m.reasoningTokens += t.reasoningTokens; m.totalTokens += t.totalTokens; m.costUsd += costUsd; m.costCny = (m.costCny || 0) + costCny; m.effectiveRatio = ratio; m._src.add(t.source);
+    if (isModelMismatch(t.requestedModel, t.model)) m._mm += 1;
     modelMap.set(mk, m);
   }
 
@@ -228,10 +251,45 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     const row = dayMap.get(dt);
     daily7d.push(row ? { ...row, costUsd: r5(row.costUsd), costCny: r5(row.costCny || 0) } : { date: dt, requests: 0, totalTokens: 0, costUsd: 0, costCny: 0 });
   }
+  let mismatchCount = 0;
+  const zeroCacheModels: string[] = [];
+  const zeroReasoningModels: string[] = [];
   const modelBreakdown: CodexApiModelStat[] = [...modelMap.values()]
     .sort((a, b) => (b.costCny || 0) - (a.costCny || 0) || b.totalTokens - a.totalTokens)
     .slice(0, 12)
-    .map(({ _src, ...m }) => ({ ...m, costUsd: r5(m.costUsd), costCny: r5(m.costCny || 0), sources: [..._src] }));
+    .map(({ _src, _mm, ...m }) => {
+      const notes: string[] = [];
+      let st: 'pass' | 'warn' | 'fail' = 'pass';
+      if (_mm > 0) {
+        mismatchCount += _mm;
+        st = 'fail';
+        notes.push(`响应模型与请求不一致 (${_mm}次)`);
+      }
+      if (m.requests >= 4 && m.inputTokens >= 30_000 && m.cachedInputTokens === 0) {
+        zeroCacheModels.push(m.model);
+        if (st === 'pass') st = 'warn';
+        notes.push('长对话零缓存命中（疑似逆向池或无缓存通道）');
+      }
+      if (isReasoningModelName(m.model) && m.requests >= 3 && m.outputTokens >= 500 && m.reasoningTokens === 0 && _src.has('codex')) {
+        zeroReasoningModels.push(m.model);
+        if (st === 'pass') st = 'warn';
+        notes.push('未检测到 reasoning_tokens（可能未开启或未透传思考链）');
+      }
+      return { ...m, costUsd: r5(m.costUsd), costCny: r5(m.costCny || 0), sources: [..._src], fpStatus: st, fpNotes: notes };
+    });
+  const pNotes: string[] = [];
+  if (mismatchCount > 0) pNotes.push(`发现 ${mismatchCount} 次请求模型与回传模型不一致`);
+  if (zeroCacheModels.length) pNotes.push(`${zeroCacheModels.slice(0, 2).join(' / ')} 长对话缓存命中为 0%`);
+  if (zeroReasoningModels.length) pNotes.push(`${zeroReasoningModels.slice(0, 2).join(' / ')} 思考 Token 为 0`);
+  if (!pNotes.length && modelBreakdown.length > 0) pNotes.push(`已体检 ${modelBreakdown.length} 个模型：名称一致、缓存与用量字段正常`);
+  const passiveFingerprint: PassiveFingerprintSummary = {
+    verdict: mismatchCount > 0 ? 'fail' : (zeroCacheModels.length || zeroReasoningModels.length ? 'warn' : 'pass'),
+    checkedModels: modelBreakdown.length,
+    mismatchCount,
+    zeroCacheModels,
+    zeroReasoningModels,
+    notes: pNotes
+  };
   const sources: CodexApiSourceStat[] = [...srcMap.values()].map(s => ({
     ...s, todayCostUsd: r5(s.todayCostUsd), todayCostCny: r5(s.todayCostCny || 0),
     monthCostUsd: r5(s.monthCostUsd), monthCostCny: r5(s.monthCostCny || 0),
@@ -242,6 +300,21 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
   }));
 
   const refProv = activeProv || provSummaries.find(p => p.enabled) || provSummaries[0] || null;
+  const remoteProvs = activeProv
+    ? (activeProv.remoteBalanceEnabled ? [activeProv] : [])
+    : provSummaries.filter(p => p.enabled && p.remoteBalanceEnabled);
+  const balProvs = remoteProvs.filter(p => p.estimatedBalanceUsd !== null || p.officialBalanceUsd !== null);
+  const sumOpt = (fn: (p: ApiProviderSummary) => number | null): number | null => {
+    const vals = balProvs.map(fn).filter((v): v is number => v !== null && Number.isFinite(v));
+    return vals.length ? r4(vals.reduce((a, b) => a + b, 0)) : null;
+  };
+  const singleRemote = remoteProvs.length === 1 ? remoteProvs[0] : null;
+  const aggRemoteOn = remoteProvs.length > 0;
+  const aggHasKey = activeProv ? activeProv.hasApiKey : (remoteProvs.length ? remoteProvs.some(p => p.hasApiKey) : provSummaries.some(p => p.hasApiKey));
+  const aggBalSyncedAt = balProvs.length ? Math.max(...balProvs.map(p => p.balanceSyncedAt || 0)) || null : null;
+  const aggBalErr = singleRemote
+    ? (singleRemote.balanceError || (!singleRemote.hasApiKey ? '未检测到 API Key，请在设置中粘贴 Key' : null))
+    : (aggRemoteOn && !balProvs.length ? (remoteProvs.map(p => p.balanceError).filter(Boolean).join('；') || (!aggHasKey ? '未检测到 API Key，请在设置中粘贴 Key' : null)) : null);
   return {
     configured: provSummaries.length > 0,
     providerId: activeProv ? (activeProv.codexProviderIds[0] || activeProv.dshProviderIds[0] || activeProv.key) : 'all',
@@ -251,21 +324,21 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     activeModel: activeProv?.activeModel || discovery.codexActiveModel || '',
     envKeyName: activeProv?.envKeyName || '',
     keySource: activeProv?.keySource || 'none',
-    hasApiKey: activeProv ? activeProv.hasApiKey : provSummaries.some(p => p.hasApiKey),
-    remoteBalanceEnabled: activeProv ? activeProv.remoteBalanceEnabled : false,
+    hasApiKey: aggHasKey,
+    remoteBalanceEnabled: aggRemoteOn,
     displayUnit, activeProviderKey: activeKey, providers: provSummaries, hiddenProviders: discovery.hiddenProviders,
     siteCnyRate: activeProv?.siteCnyRate || 0,
     effectiveCnyRate: activeProv?.effectiveCnyRate || (todayUsd > 0 ? Number((todayCny / todayUsd).toFixed(3)) : (totalUsd > 0 ? Number((totalCny / totalUsd).toFixed(3)) : (refProv?.effectiveCnyRate || 7.2))),
-    officialBalanceUsd: activeProv?.officialBalanceUsd ?? null,
-    officialBalanceCny: activeProv?.officialBalanceCny ?? null,
-    officialTotalUsd: activeProv?.officialTotalUsd ?? null,
-    officialTotalCny: activeProv?.officialTotalCny ?? null,
-    officialUsedUsd: activeProv?.officialUsedUsd ?? null,
-    officialUsedCny: activeProv?.officialUsedCny ?? null,
-    estimatedBalanceUsd: activeProv?.estimatedBalanceUsd ?? null,
-    estimatedBalanceCny: activeProv?.estimatedBalanceCny ?? null,
-    balanceSyncedAt: activeProv?.balanceSyncedAt ?? null,
-    balanceError: activeProv?.balanceError ?? null,
+    officialBalanceUsd: singleRemote ? singleRemote.officialBalanceUsd : sumOpt(p => p.officialBalanceUsd),
+    officialBalanceCny: singleRemote ? singleRemote.officialBalanceCny : sumOpt(p => p.officialBalanceCny),
+    officialTotalUsd: singleRemote ? singleRemote.officialTotalUsd : sumOpt(p => p.officialTotalUsd),
+    officialTotalCny: singleRemote ? singleRemote.officialTotalCny : sumOpt(p => p.officialTotalCny),
+    officialUsedUsd: singleRemote ? singleRemote.officialUsedUsd : sumOpt(p => p.officialUsedUsd),
+    officialUsedCny: singleRemote ? singleRemote.officialUsedCny : sumOpt(p => p.officialUsedCny),
+    estimatedBalanceUsd: singleRemote ? singleRemote.estimatedBalanceUsd : sumOpt(p => p.estimatedBalanceUsd),
+    estimatedBalanceCny: singleRemote ? singleRemote.estimatedBalanceCny : sumOpt(p => p.estimatedBalanceCny),
+    balanceSyncedAt: singleRemote ? singleRemote.balanceSyncedAt : aggBalSyncedAt,
+    balanceError: aggBalErr,
     pricingSyncedAt: activeProv?.pricingSyncedAt ?? refProv?.pricingSyncedAt ?? null,
     pricingCount: activeProv ? activeProv.pricingCount : provSummaries.reduce((a, p) => a + p.pricingCount, 0),
     availableGroups: activeProv?.availableGroups || [],
@@ -277,6 +350,6 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     totalCostUsd: r5(totalUsd), totalCostCny: r5(totalCny), totalTokens, totalRequests,
     cacheHitRate: sumIn > 0 ? Math.min(1, sumCached / sumIn) : 0,
     reasoningShare: sumOut > 0 ? Math.min(1, sumReason / sumOut) : 0,
-    daily7d, modelBreakdown, sources, dshProviders: dshOptions, lastTurnAt, lastError
+    daily7d, modelBreakdown, sources, dshProviders: dshOptions, passiveFingerprint, lastTurnAt, lastError
   };
 }

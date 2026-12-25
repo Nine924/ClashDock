@@ -60,6 +60,7 @@ interface Props {
   onManualRefreshQuotaAccount: (email: string) => Promise<void>;
   onBindCodexApiKey?: (apiKey: string, providerKey?: string) => Promise<void>;
   onUnbindCodexApiKey?: (providerKey?: string) => Promise<void>;
+  onProbeCodexApiFingerprint?: (req: import('@shared/types').FingerprintProbeRequest) => Promise<import('@shared/types').FingerprintProbeResult>;
   onOpenRecharge: () => void;
   updateInfo?: UpdateInfo;
   openChangelogReq?: boolean;
@@ -75,7 +76,7 @@ interface Props {
 }
 
 export function Dashboard(props: Props) {
-  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onBindCodexApiKey, onUnbindCodexApiKey, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
+  const { snap, mode, theme, onToggleTheme, onSync, onUpdateConfig, onSelectNode, onToggleProxy, onSetProxyMode, onTestDelays, onSmartSelect, onProbePurity, onPingCurrent, onUpdateNodes, onLoadHistory, onLoadDayDetail, onLoadConnections, onCloseConn, onLoadRules, onCoreOption, onFlushDns, onRestartCore, onSwitchProfile, onImportProfile, initialView, onRefreshQuota, onUpdateQuotaAccountMeta, onRemoveQuotaAccount, onBindManualQuotaCred, onUnbindManualQuotaCred, onManualRefreshQuotaAccount, onBindCodexApiKey, onUnbindCodexApiKey, onProbeCodexApiFingerprint, onOpenRecharge, updateInfo, openChangelogReq, onConsumeChangelogReq, onCheckUpdates, onOpenUrl, onCollapse, onDrag, onDragBegin, onDragMove, onDragEnd, onResizeEdge } = props;
   const [view, setView] = useState<'vpn' | 'quota' | 'api'>(initialView || 'vpn');
   const hasQuotaView = (snap.aiQuota?.detectedApps?.length ?? 0) > 0;
   const apiSnap = snap.config.codexApiVisible ? (snap.aiQuota?.codexApi || null) : null;
@@ -293,6 +294,7 @@ export function Dashboard(props: Props) {
               onUpdateConfig={onUpdateConfig}
               onBindKey={async (k, pk) => { await onBindCodexApiKey?.(k, pk); }}
               onUnbindKey={async (pk) => { await onUnbindCodexApiKey?.(pk); }}
+              onProbeFingerprint={onProbeCodexApiFingerprint}
               onOpenUrl={u => (onOpenUrl ? onOpenUrl(u) : window.open(u, '_blank', 'noopener'))}
             />
           ) : curView === 'quota' ? (

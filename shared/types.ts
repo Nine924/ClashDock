@@ -377,6 +377,52 @@ export interface CodexApiModelStat {
   providerName?: string;
   sources?: ApiClientSource[];
   effectiveRatio?: number;
+  fpStatus?: 'pass' | 'warn' | 'fail';
+  fpNotes?: string[];
+}
+
+export type FingerprintVerdict = 'pass' | 'warn' | 'fail';
+
+export interface FingerprintCheckItem {
+  id: string;
+  label: string;
+  status: 'pass' | 'warn' | 'fail' | 'info';
+  summary: string;
+  detail?: string;
+}
+
+export interface PassiveFingerprintSummary {
+  verdict: FingerprintVerdict;
+  checkedModels: number;
+  mismatchCount: number;
+  zeroCacheModels: string[];
+  zeroReasoningModels: string[];
+  notes: string[];
+}
+
+export interface FingerprintProbeRequest {
+  providerKey?: string;
+  model: string;
+  mode: 'quick' | 'deep';
+  tempApiKey?: string;
+}
+
+export interface FingerprintProbeResult {
+  testedAt: number;
+  providerKey: string;
+  providerName: string;
+  endpointUsed: string;
+  requestedModel: string;
+  returnedModel: string | null;
+  claimedFamily: string;
+  mode: 'quick' | 'deep';
+  verdict: FingerprintVerdict;
+  headline: string;
+  latencyMs: number;
+  tps: number | null;
+  estTokens: number;
+  checks: FingerprintCheckItem[];
+  error?: string | null;
 }
 
 export interface CodexApiDailyStat {
@@ -444,6 +490,7 @@ export interface CodexApiSnapshot {
   sources?: CodexApiSourceStat[];
   dshProviders?: DshProviderOption[];
   autoGroupMode?: boolean;
+  passiveFingerprint?: PassiveFingerprintSummary;
   lastTurnAt: number | null;
   lastError: string | null;
 }

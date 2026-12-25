@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.5';
+export const APP_VERSION = '2.4.6';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.6',
+    date: '2026-12-25',
+    headline: '模型指纹验真、视角双向联动 & 顶栏与胶囊视觉精修',
+    summary: '新增按量 API 两层模型指纹验真（零请求本地体检 + 手动多维度主动探针），修复远程余额自动切显，并打通客户端标签与统计视角双向联动、重构卡片顶栏母子层级与小胶囊渐变配色。',
+    url: `${RELEASES_URL}/tag/v2.4.6`,
+    items: [
+      { tag: 'feat', title: '两层模型指纹验真（本地零请求体检 + 手动探针）', desc: '第一层纯本地扫描会话日志，自动标记响应模型漂移、长对话零缓存及思考链缺失；第二层支持手动触发极低消耗主动探针，覆盖协议头/ID 校验、差分中文分词器密度、Logprobs、严格工具调用与逻辑推理/TPS 实测。' },
+      { tag: 'fix', title: '修复开启远程余额同步后需手动重选渠道才显示的问题', desc: '单渠道场景自动解包不再滞留在聚合态，多渠道聚合视角同步汇总已开启远程余额同步的渠道余额，并在缺失 Key 时给出明确提示。' },
+      { tag: 'feat', title: '客户端标签与统计视角双向联动 + 动态最近模型', desc: '点击卡片顶栏 Codex / DSH 标签或中部客户端汇总卡片即可直接切换右侧统计视角（再点恢复本渠道），蓝色模型标签实时跟随当前视角最近一轮真实调用的模型。' },
+      { tag: 'ui', title: '顶栏母子视觉层级重构与小胶囊 API 渐变配色同步', desc: '卡片顶栏重排为「无框粗体渠道名 + 等高轻胶囊」母级与缩进子级视角行；顶部小胶囊 API 徽标同步卡片主余额区的淡紫→浅天蓝液态玻璃渐变风格。' }
+    ]
+  },
   {
     version: '2.4.5',
     date: '2026-12-24',

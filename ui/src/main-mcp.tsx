@@ -138,6 +138,11 @@ function McpMonitorApp() {
       onManualRefreshQuotaAccount={(email) => callTool('app_quota_action', { action: 'manual_refresh', payload: { email } })}
       onBindCodexApiKey={(apiKey, providerKey) => callTool('app_quota_action', { action: 'bind_codex_api', payload: { apiKey, providerKey } })}
       onUnbindCodexApiKey={(providerKey) => callTool('app_quota_action', { action: 'unbind_codex_api', payload: { providerKey } })}
+      onProbeCodexApiFingerprint={async (req) => {
+        const r: any = await appRef.current?.callServerTool({ name: 'app_probe_api_fingerprint', arguments: req as any });
+        if (!r?.structuredContent) throw new Error(r?.content?.[0]?.text || '指纹探针调用失败');
+        return r.structuredContent;
+      }}
       onOpenRecharge={() => {
         const raw = (snap.config.rechargeUrl || '').trim();
         if (!raw) return;

@@ -29,6 +29,8 @@ export interface DshParsedTurn {
   source: 'dsh';
   provider: string;
   model: string;
+  requestedModel?: string;
+  responseId?: string;
   inputTokens: number;
   cachedInputTokens: number;
   cacheWriteTokens: number;
@@ -168,6 +170,8 @@ export function parseDshSessionFile(filePath: string): DshParsedTurn[] {
         turns.push({
           ts, date: todayKey(new Date(ts)), source: 'dsh',
           provider: prov, model: mod || 'unknown',
+          requestedModel: curModel || undefined,
+          responseId: respId || undefined,
           inputTokens: isExclusive ? (rawIn + cr + cw) : rawIn,
           cachedInputTokens: cr, cacheWriteTokens: cw,
           outputTokens: out, reasoningTokens: Number(u.reasoningTokens) || 0, totalTokens: tot

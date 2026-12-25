@@ -338,6 +338,16 @@ server.registerTool(
   }
 );
 
+server.registerTool(
+  'app_probe_api_fingerprint',
+  { inputSchema: { providerKey: z.string().optional(), model: z.string(), mode: z.enum(['quick', 'deep']).optional(), tempApiKey: z.string().optional() }, _meta: APP_ONLY },
+  async ({ providerKey, model, mode, tempApiKey }) => {
+    const req = { providerKey, model, mode: (mode === 'deep' ? 'deep' : 'quick') as 'quick' | 'deep', tempApiKey };
+    const res: any = (await callDaemon('/api/quota/codex-api-fingerprint', 'POST', req)) ?? await (await ensureLocalEngine()).probeCodexApiFingerprint(req);
+    return { content: [{ type: 'text', text: res?.headline || 'done' }], structuredContent: res };
+  }
+);
+
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);

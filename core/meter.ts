@@ -1061,6 +1061,9 @@ export class BillingMeterEngine {
     this.quotaEngine.unbindCodexApiKey(providerKey);
     return this.getSnapshot(true);
   }
+  probeCodexApiFingerprint(req: import('../shared/types').FingerprintProbeRequest) {
+    return this.quotaEngine.probeCodexApiFingerprint(req);
+  }
 
   private emit(): void {
     const snap = this.getSnapshot(true);

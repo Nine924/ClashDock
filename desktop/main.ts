@@ -488,6 +488,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
     ipcMain.handle('quota:manual-refresh', (_e, email: string) => engine.manualRefreshQuotaAccount(email));
     ipcMain.handle('quota:bind-codex-api', (_e, apiKey: string, providerKey?: string) => engine.bindCodexApiKey(apiKey, providerKey));
     ipcMain.handle('quota:unbind-codex-api', (_e, providerKey?: string) => engine.unbindCodexApiKey(providerKey));
+    ipcMain.handle('quota:probe-codex-api-fp', (_e, req) => engine.probeCodexApiFingerprint(req));
     ipcMain.handle('app:open-recharge', () => openRechargePage());
     ipcMain.handle('app:open-url', (_e, url: string) => openSafeExternalUrl(url));
     ipcMain.handle('app:update-info', () => updater.getInfo());

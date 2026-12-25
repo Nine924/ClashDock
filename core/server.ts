@@ -150,6 +150,15 @@ export function startLocalApiServer(engine: BillingMeterEngine, port = DAEMON_PO
         if (b?.clear) return sendJson(res, 200, engine.unbindCodexApiKey(b?.providerKey ? String(b.providerKey) : undefined));
         return sendJson(res, 200, await engine.bindCodexApiKey(String(b?.apiKey || ''), b?.providerKey ? String(b.providerKey) : undefined));
       }
+      if (req.method === 'POST' && url === '/api/quota/codex-api-fingerprint') {
+        const b = await readBody(req);
+        return sendJson(res, 200, await engine.probeCodexApiFingerprint({
+          providerKey: b?.providerKey ? String(b.providerKey) : undefined,
+          model: String(b?.model || ''),
+          mode: b?.mode === 'deep' ? 'deep' : 'quick',
+          tempApiKey: b?.tempApiKey ? String(b.tempApiKey) : undefined
+        }));
+      }
       sendJson(res, 404, { error: 'Not found' });
     } catch (e: any) {
       sendJson(res, 500, { error: e?.message || 'Internal error' });
