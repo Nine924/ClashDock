@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.7';
+export const APP_VERSION = '2.4.8';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,18 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.8',
+    date: '2026-12-28',
+    headline: '代理内核脱钩常驻，更新与重启彻底零断连',
+    summary: '将独立模式下的 Mihomo 代理内核与悬浮窗界面彻底解耦，软件覆盖更新或重启界面期间代理不断线、AI 长连接零中断，并新增托盘双退出选项。',
+    url: `${RELEASES_URL}/tag/v2.4.8`,
+    items: [
+      { tag: 'feat', title: '代理内核独立脱钩常驻（更新/重启 0 断连）', desc: '独立模式改用 detached 进程与独立日志文件启动 verge-mihomo，并持久化记录 PID；覆盖安装新版或重启界面时内核进程纹丝不动，本地代理端口与在途 SSE 长连接全程不中断。' },
+      { tag: 'feat', title: '新版启动无感热接管内核', desc: '重启后自动认领运行中的独立内核并恢复 standalone 状态；若系统代理与当前节点已就绪，跳过多余的注册表刷新、GLOBAL 切换与节点重测，实现真正的零打扰接管。' },
+      { tag: 'ui', title: '托盘右键拆分为双退出模式', desc: '新增「仅退出界面（保持梯子运行）」与「退出 ClashDock（关闭梯子）」两项；安装包升级或外部关闭界面默认保留梯子在线，手动点击关闭梯子时才校验 PID 安全停内核并关系统代理。' }
+    ]
+  },
   {
     version: '2.4.7',
     date: '2026-12-28',

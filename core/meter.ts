@@ -95,6 +95,7 @@ export class BillingMeterEngine {
 
   private currentGroup = '';
   private currentNode = '';
+  private lastGlobalNode = '';
   private proxyNames: string[] = [];
   private proxyDownBps = 0;
   private proxyUpBps = 0;
@@ -141,10 +142,12 @@ export class BillingMeterEngine {
 
   start(): void {
     this.loadLocalProfile();
+    const adopted = this.manageKernel ? this.kernel.adopt() : false;
+    if (adopted) logDiag('kernel', 'adopted running detached mihomo', { pid: this.kernel.getPid() });
     if (this.manageKernel && (this.config.autoEnableProxyOnStart ?? true)) {
       this.startupAutoProxyPending = true;
     }
-    if (this.manageKernel && (this.config.autoSelectNodeOnStart ?? true)) {
+    if (this.manageKernel && !adopted && (this.config.autoSelectNodeOnStart ?? true)) {
       this.startupAutoSelectPending = true;
     }
     void this.tick();
@@ -154,15 +157,19 @@ export class BillingMeterEngine {
     try { this.quotaEngine.start(); } catch { /* isolated */ }
   }
 
-  stop(): void {
+  stop(opts?: { stopKernel?: boolean }): void {
     try { this.quotaEngine.stop(); } catch { /* isolated */ }
     if (this.tickTimer) clearInterval(this.tickTimer);
     if (this.syncTimer) clearInterval(this.syncTimer);
     if (this.syncRetryTimer) clearTimeout(this.syncRetryTimer);
     if (this.kernel.isRunning()) {
-      this.kernel.stop();
-      disableSystemProxySync();
-      syncVergeSysProxy(false);
+      if (opts?.stopKernel) {
+        this.kernel.stop('user-quit');
+        disableSystemProxySync();
+        syncVergeSysProxy(false);
+      } else {
+        logDiag('kernel', 'UI exiting while keeping detached mihomo alive', { pid: this.kernel.getPid() });
+      }
     }
   }
 
@@ -324,8 +331,9 @@ export class BillingMeterEngine {
   }
 
   private async syncGlobalProxy(node: string): Promise<void> {
-    if (!this.endpoint || !node) return;
+    if (!this.endpoint || !node || this.lastGlobalNode === node) return;
     await mihomoApi.selectProxy(this.endpoint, 'GLOBAL', node).catch(() => {});
+    this.lastGlobalNode = node;
     syncSelectedNodeToProfiles(this.meta?.uid || '', 'GLOBAL', node);
   }
 
@@ -810,7 +818,14 @@ export class BillingMeterEngine {
             const cf = await mihomoApi.getConfigs(this.endpoint);
             if (cf?.['mixed-port']) this.mixedPort = cf['mixed-port'];
           } catch { /* ignore */ }
-          await this.toggleSystemProxy(true);
+          const curPs = await readSystemProxyState();
+          const expSrv = `127.0.0.1:${this.mixedPort || 7897}`;
+          if (curPs.enabled && curPs.server === expSrv) {
+            this.systemProxyEnabled = true;
+            this.wasSysProxyEnabled = true;
+          } else {
+            await this.toggleSystemProxy(true);
+          }
         }
         if (this.currentNode) await this.syncGlobalProxy(this.currentNode);
         if (this.startupAutoSelectPending) {
@@ -927,6 +942,7 @@ export class BillingMeterEngine {
         resolved = proxies[resolved].now!;
       }
       this.currentNode = resolved;
+      if (proxies.GLOBAL?.now) this.lastGlobalNode = proxies.GLOBAL.now;
       if (this.proxyMode === 'global' && proxies.GLOBAL?.now && !DIRECT_SET.has(proxies.GLOBAL.now.toUpperCase())) {
         let gNode = proxies.GLOBAL.now;
         const gv = new Set<string>();

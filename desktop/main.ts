@@ -30,6 +30,7 @@ let store: LedgerStore;
 let engine: BillingMeterEngine;
 let updater: UpdateService;
 let updateTimer: NodeJS.Timeout | null = null;
+let quitStopKernel = false;
 let expanded = false;
 let liveCapsuleScale: number | null = null;
 let liveMeasuredBaseW: number | null = null;
@@ -317,7 +318,8 @@ function refreshTrayMenu() {
     }},
     { label: '提升至全系统最优先启动 (管理员)', click: () => launchUacTopPriorityBoost() },
     { type: 'separator' },
-    { label: '退出 ClashDock', click: () => app.quit() }
+    { label: '仅退出界面（保持梯子运行）', click: () => { quitStopKernel = false; app.quit(); } },
+    { label: '退出 ClashDock（关闭梯子）', click: () => { quitStopKernel = true; app.quit(); } }
   ]);
   tray.setContextMenu(menu);
 }
@@ -626,7 +628,7 @@ if (!IS_PREVIEW && !app.requestSingleInstanceLock()) {
         : { widgetPos: { x: nextBounds.x, y: nextBounds.y }, panelSize: { w: nextBounds.width, h: nextBounds.height } }), 300);
     });
     ipcMain.on('window:hide', () => win?.hide());
-    ipcMain.on('app:quit', () => app.quit());
+    ipcMain.on('app:quit', (_e, stopKernel?: boolean) => { quitStopKernel = Boolean(stopKernel); app.quit(); });
   });
-  app.on('before-quit', () => { if (updateTimer) clearInterval(updateTimer); engine?.stop(); store?.close(); });
+  app.on('before-quit', () => { if (updateTimer) clearInterval(updateTimer); engine?.stop({ stopKernel: quitStopKernel }); store?.close(); });
 }

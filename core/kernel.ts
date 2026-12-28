@@ -1,8 +1,9 @@
-import { ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { logDiag, logKernelLine } from './diag-log';
+import { logDiag } from './diag-log';
 import { findClashVergeDir } from './parser';
+import { getDataDir } from './store';
 
 let cachedRegDirs: string[] | null = null;
 function queryInstalledClashDirs(): string[] {
@@ -81,17 +82,39 @@ function hardenMihomoConfig(clashDir: string, cfgPath: string): void {
   }
 }
 
-function attachStreamLog(stream: NodeJS.ReadableStream | null): void {
-  if (!stream) return;
-  let rem = '';
-  stream.setEncoding('utf8');
-  stream.on('data', (chunk: string) => {
-    const lines = (rem + chunk).split(/\r?\n/);
-    rem = lines.pop() || '';
-    for (const l of lines) logKernelLine(l);
-  });
-  stream.on('end', () => { if (rem) logKernelLine(rem); });
-  stream.on('error', () => { /* ignore */ });
+function pidFilePath(): string {
+  return path.join(getDataDir(), 'mihomo.pid');
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e: any) { return e?.code === 'EPERM'; }
+}
+
+function isMihomoProcess(pid: number): boolean {
+  if (!isPidAlive(pid)) return false;
+  try {
+    const out = execFileSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
+      encoding: 'utf8', timeout: 1500, windowsHide: true
+    });
+    return /mihomo/i.test(out);
+  } catch { return hasActiveMihomoPipe(); }
+}
+
+function readSavedPid(): number | null {
+  try {
+    const raw = fs.readFileSync(pidFilePath(), 'utf8');
+    const j = JSON.parse(raw);
+    return Number.isInteger(j?.pid) && j.pid > 0 ? j.pid : null;
+  } catch { return null; }
+}
+
+function writeSavedPid(pid: number, bin: string): void {
+  try { fs.writeFileSync(pidFilePath(), JSON.stringify({ pid, bin, startedAt: Date.now() }), 'utf8'); } catch { /* ignore */ }
+}
+
+function clearSavedPid(): void {
+  try { fs.unlinkSync(pidFilePath()); } catch { /* ignore */ }
 }
 
 export function locateMihomoBinary(customPath?: string): string | null {
@@ -127,23 +150,45 @@ export function locateMihomoBinary(customPath?: string): string | null {
 }
 
 export class ManagedKernel {
-  private child: ChildProcess | null = null;
+  private managedPid: number | null = null;
+  private startedAt = 0;
   private lastError: string | null = null;
 
-  isRunning(): boolean {
-    return this.child !== null && !this.child.killed && this.child.exitCode === null;
-  }
+  getPid(): number | null { return this.managedPid; }
 
-  getLastError(): string | null {
-    return this.lastError;
-  }
-
-  start(customBinPath?: string): boolean {
-    if (this.isRunning()) return true;
-    if (hasActiveMihomoPipe()) {
+  adopt(): boolean {
+    if (this.managedPid && isPidAlive(this.managedPid)) return true;
+    const saved = readSavedPid();
+    if (saved && isMihomoProcess(saved)) {
+      this.managedPid = saved;
+      this.startedAt = 0;
       this.lastError = null;
+      return true;
+    }
+    if (saved && !isPidAlive(saved)) clearSavedPid();
+    return false;
+  }
+
+  isRunning(): boolean {
+    if (!this.managedPid) return false;
+    if (!isPidAlive(this.managedPid)) {
+      this.managedPid = null;
+      clearSavedPid();
       return false;
     }
+    if (this.startedAt > 0 && Date.now() - this.startedAt > 5000 && !hasActiveMihomoPipe()) {
+      this.managedPid = null;
+      clearSavedPid();
+      return false;
+    }
+    return true;
+  }
+
+  getLastError(): string | null { return this.lastError; }
+
+  start(customBinPath?: string): boolean {
+    if (this.adopt()) return true;
+    if (hasActiveMihomoPipe()) { this.lastError = null; return false; }
     const bin = locateMihomoBinary(customBinPath);
     const clashDir = findClashVergeDir();
     if (!bin || !clashDir) {
@@ -151,34 +196,37 @@ export class ManagedKernel {
       return false;
     }
     const cfgPath = path.join(clashDir, 'clash-verge.yaml');
-    if (!fs.existsSync(cfgPath)) {
-      this.lastError = '未找到 clash-verge.yaml';
-      return false;
-    }
+    if (!fs.existsSync(cfgPath)) { this.lastError = '未找到 clash-verge.yaml'; return false; }
     hardenMihomoConfig(clashDir, cfgPath);
+    let logFd: number | null = null;
     try {
       this.lastError = null;
-      this.child = spawn(bin, ['-d', clashDir, '-f', cfgPath], {
-        cwd: clashDir,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true
+      const rawLog = path.join(getDataDir(), 'mihomo-raw.log');
+      try { if (fs.existsSync(rawLog) && fs.statSync(rawLog).size > 2 * 1024 * 1024) fs.truncateSync(rawLog, 0); } catch { /* ignore */ }
+      logFd = fs.openSync(rawLog, 'a');
+      const child = spawn(bin, ['-d', clashDir, '-f', cfgPath], {
+        cwd: clashDir, detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true
       });
-      logDiag('kernel', 'spawned standalone mihomo', { pid: this.child.pid, bin });
-      logKernelLine(`=== ClashDock spawned mihomo pid=${this.child.pid} ===`, true);
-      attachStreamLog(this.child.stdout);
-      attachStreamLog(this.child.stderr);
-      this.child.on('exit', (code, signal) => {
-        logDiag('kernel', 'mihomo exited', { code, signal });
-        logKernelLine(`=== mihomo exited code=${code} signal=${signal} ===`, true);
-        this.child = null;
+      try { fs.closeSync(logFd); logFd = null; } catch { /* ignore */ }
+      if (!child.pid) throw new Error('内核进程未分配 PID');
+      const pid = child.pid;
+      this.managedPid = pid;
+      this.startedAt = Date.now();
+      writeSavedPid(pid, bin);
+      child.unref();
+      logDiag('kernel', 'spawned detached standalone mihomo', { pid, bin });
+      child.on('exit', (code, signal) => {
+        logDiag('kernel', 'mihomo exited', { pid, code, signal });
+        if (this.managedPid === pid) { this.managedPid = null; clearSavedPid(); }
       });
-      this.child.on('error', (err) => {
+      child.on('error', (err) => {
         this.lastError = err.message;
-        logDiag('kernel', 'mihomo spawn error', { err: err.message });
-        this.child = null;
+        logDiag('kernel', 'mihomo spawn error', { pid, err: err.message });
+        if (this.managedPid === pid) { this.managedPid = null; clearSavedPid(); }
       });
       return true;
     } catch (e: any) {
+      if (logFd !== null) { try { fs.closeSync(logFd); } catch { /* ignore */ } }
       this.lastError = e?.message || '内核启动失败';
       logDiag('kernel', 'mihomo start exception', { err: this.lastError });
       return false;
@@ -186,10 +234,12 @@ export class ManagedKernel {
   }
 
   stop(reason = 'shutdown'): void {
-    if (this.child && !this.child.killed) {
-      logDiag('kernel', 'stopping standalone mihomo', { pid: this.child.pid, reason });
-      try { this.child.kill(); } catch { /* ignore */ }
+    const pid = this.managedPid || readSavedPid();
+    this.managedPid = null;
+    clearSavedPid();
+    if (pid && isMihomoProcess(pid)) {
+      logDiag('kernel', 'stopping standalone mihomo', { pid, reason });
+      try { process.kill(pid); } catch { /* ignore */ }
     }
-    this.child = null;
   }
 }
