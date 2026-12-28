@@ -17,6 +17,7 @@ export interface SubApplyResult {
   cvPath: string;
   proxiesChanged: boolean;
   changedNodes: string[];
+  prevCvRaw?: string;
 }
 
 export async function checkDirectInternetOnline(timeoutMs = 2200): Promise<boolean> {
@@ -58,10 +59,12 @@ export interface OfficialSyncResult {
 
 export function readLocalProfileCache(meta: ClashProfileMeta): OfficialSyncResult {
   let proxyNames: string[] = [];
+  let fileMtime = 0;
   if (meta.file) {
     const p = path.join(meta.clashDir, 'profiles', meta.file);
     if (fs.existsSync(p)) {
       proxyNames = extractProxyNamesFromYaml(fs.readFileSync(p, 'utf8'));
+      try { fileMtime = fs.statSync(p).mtimeMs || 0; } catch { /* ignore */ }
     }
   }
   const { balanceCny, accountStatus } = parseBalanceFromNames(proxyNames);
@@ -73,7 +76,7 @@ export function readLocalProfileCache(meta: ClashProfileMeta): OfficialSyncResul
     downloadBytes: meta.download,
     totalBytes: meta.total,
     expireTs: meta.expire,
-    syncedAt: meta.updated || Date.now(),
+    syncedAt: meta.updated || fileMtime || 0,
     source: 'local_cache'
   };
 }
@@ -219,7 +222,8 @@ export function applySubscriptionToClash(meta: ClashProfileMeta, res: OfficialSy
 
   const cvPath = path.join(meta.clashDir, 'clash-verge.yaml');
   if (!fs.existsSync(cvPath)) return null;
-  const cvDoc = (yaml.load(fs.readFileSync(cvPath, 'utf8')) as any) || {};
+  const prevCvRaw = fs.readFileSync(cvPath, 'utf8');
+  const cvDoc = (yaml.load(prevCvRaw) as any) || {};
   const oldFp = proxyFingerprintMap(Array.isArray(cvDoc.proxies) ? cvDoc.proxies : []);
   const newFp = proxyFingerprintMap(subDoc.proxies);
   const changedNodes: string[] = [];
@@ -234,5 +238,5 @@ export function applySubscriptionToClash(meta: ClashProfileMeta, res: OfficialSy
   const cvTmp = `${cvPath}.tmp`;
   fs.writeFileSync(cvTmp, yaml.dump(cvDoc, { lineWidth: -1 }), 'utf8');
   fs.renameSync(cvTmp, cvPath);
-  return { cvPath, proxiesChanged, changedNodes };
+  return { cvPath, proxiesChanged, changedNodes, prevCvRaw };
 }

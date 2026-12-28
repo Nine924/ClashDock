@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ChevronUp, CloudDownload, ExternalLink, Flame, Layers, Moon, PanelTop, Pin, RefreshCw, ShieldCheck, Sparkles, Sun, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, CloudDownload, ExternalLink, Flame, Layers, Moon, PanelTop, Pin, RefreshCw, ShieldCheck, Sparkles, Sun, Wallet } from 'lucide-react';
 import { APP_VERSION, createDefaultUpdateInfo } from '@shared/changelog';
 import { isQuotaProviderVisible } from '@shared/defaults';
 import type { ConnectionItem, DailyLedgerRow, DayDetailResp, MonitorConfig, MonitorSnapshot, ProxyMode, RuleItem, UpdateInfo } from '@shared/types';
@@ -102,9 +102,20 @@ export function Dashboard(props: Props) {
     if (hasUnseenLog) void onUpdateConfig({ lastSeenVersion: APP_VERSION });
   };
   const [flash, setFlash] = useState(false);
+  const [showSyncMenu, setShowSyncMenu] = useState(false);
+  const syncMenuRef = useRef<HTMLDivElement | null>(null);
   const lastSyncRef = useRef(snap.officialSyncedAt);
   const dragRef = useRef({ active: false, lx: 0, ly: 0 });
   const rzRef = useRef({ edge: '', lx: 0, ly: 0 });
+
+  useEffect(() => {
+    if (!showSyncMenu) return;
+    const onDoc = (e: MouseEvent) => {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target as Node)) setShowSyncMenu(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [showSyncMenu]);
 
   useEffect(() => {
     if (snap.officialSyncedAt && snap.officialSyncedAt !== lastSyncRef.current) {
@@ -310,15 +321,60 @@ export function Dashboard(props: Props) {
             />
           ) : (
             <>
-          <div className={`hero ${level}`}>
-            {flash && <div className="liquid-sweep" />}
+          <div className={`hero ${level}`} style={showSyncMenu ? { zIndex: 35 } : undefined}>
+            <div className="hero-clip">{flash && <div className="liquid-sweep" />}</div>
             <div className="hero-top">
               <span className="hero-label">
                 <ShieldCheck size={13} color="var(--emerald)" />
                 实时预估余额 {snap.accountStatus ? `· ${snap.accountStatus}` : ''}
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span className="p-sub tabular">{fmtRelTime(snap.officialSyncedAt)}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <div className="api-scope-wrap" ref={syncMenuRef}>
+                  <button
+                    type="button"
+                    className={`mini-pill tabular ${showSyncMenu ? 'on' : ''}`}
+                    style={{ fontSize: 9.5, padding: '2px 7px' }}
+                    title="点击展开选择官方余额自动同步周期（纯余额拉取，不重载节点或断开代理）"
+                    onClick={() => setShowSyncMenu(v => !v)}
+                  >
+                    <span>每{Math.max(1, Math.round(snap.config.syncIntervalMin || 2))}分 · {fmtRelTime(snap.officialSyncedAt)}</span>
+                    <ChevronDown size={10} />
+                  </button>
+                  {showSyncMenu && (
+                    <div className="api-scope-menu tabular" style={{ minWidth: 196 }}>
+                      {[
+                        { min: 1, label: '每 1 分钟', desc: '多端准实时（电脑 + 手机）' },
+                        { min: 2, label: '每 2 分钟', desc: '均衡推荐 · 防接口限流' },
+                        { min: 5, label: '每 5 分钟', desc: '轻量同步 · 低频稳妥' },
+                        { min: 10, label: '每 10 分钟', desc: '常规模式 · 定时校准' }
+                      ].map(opt => {
+                        const cur = Math.max(1, Math.round(snap.config.syncIntervalMin || 2));
+                        return (
+                          <button
+                            key={opt.min}
+                            type="button"
+                            className={`api-scope-item ${cur === opt.min ? 'on' : ''}`}
+                            onClick={() => { setShowSyncMenu(false); void onUpdateConfig({ syncIntervalMin: opt.min }); }}
+                          >
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                              <span>{opt.label}</span>
+                              <span style={{ fontSize: 9.5, color: 'var(--text-3)', fontWeight: 400 }}>{opt.desc}</span>
+                            </span>
+                            {cur === opt.min && <Check size={12} />}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className="api-scope-item"
+                        style={{ borderTop: '1px solid var(--glass-border-soft)', marginTop: 2, paddingTop: 6, color: 'var(--cyan)', fontWeight: 700 }}
+                        onClick={() => { setShowSyncMenu(false); void onSync(); }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><RefreshCw size={11} /> 立即同步官方余额</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   className={`mini-pill ${level ? 'on' : ''}`}
                   onClick={() => (snap.config.rechargeUrl ? onOpenRecharge() : setTab('settings'))}

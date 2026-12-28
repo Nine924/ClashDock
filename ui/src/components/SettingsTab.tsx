@@ -57,7 +57,7 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
       highPriceThresholdCny: Math.max(0.01, parseFloat(highPrice) || 0.3),
       flatPricePerGb: Math.max(0, parseFloat(flatPrice) || 0.25),
       packagePriceCny: Math.max(0, parseFloat(pkgPrice) || 0),
-      syncIntervalMin: Math.max(2, parseInt(syncMin, 10) || 10),
+      syncIntervalMin: Math.max(1, parseInt(syncMin, 10) || 2),
       rechargeUrl: rechargeUrl.trim(),
       customApiUrl: apiUrl.trim(),
       customKernelPath: kernelPath.trim()
@@ -139,7 +139,7 @@ export function SettingsTab({ snap, config, isDesktop, updateInfo, onOpenChangel
       <div className="form-row"><span>低余额预警线 (¥)</span><input className="inp tabular" value={lowBal} onChange={e => setLowBal(e.target.value)} /></div>
       <div className="form-row"><span>今日预算提醒 (¥)</span><input className="inp tabular" value={dailyBudget} onChange={e => setDailyBudget(e.target.value)} /></div>
       <div className="form-row"><span>高价节点高亮 (≥¥/G)</span><input className="inp tabular" value={highPrice} onChange={e => setHighPrice(e.target.value)} /></div>
-      <div className="form-row"><span>官方同步周期 (分钟)</span><input className="inp tabular" value={syncMin} onChange={e => setSyncMin(e.target.value)} /></div>
+      <div className="form-row"><span title="仅纯拉取官方余额（不写配置、不重载节点、不断开代理），多设备共用推荐 1–2 分钟">官方余额同步周期 (分钟)</span><input className="inp tabular" value={syncMin} onChange={e => setSyncMin(e.target.value)} /></div>
       <div className="form-row">
         <span>充值页面地址</span>
         <input className="inp" style={{ width: 165 }} placeholder="https://your-provider.com" value={rechargeUrl} onChange={e => setRechargeUrl(e.target.value)} />

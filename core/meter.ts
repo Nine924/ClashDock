@@ -82,6 +82,8 @@ export class BillingMeterEngine {
   private profileName = 'Clash Verge';
   private accountStatus = '';
   private officialBalanceCny: number | null = null;
+  private lastMihomoBalanceCny: number | null = null;
+  private offlineDeadProxyTicks = 0;
   private sinceSyncDeductedCny = 0;
   private officialSyncedAt: number | null = null;
   private syncing = false;
@@ -187,7 +189,7 @@ export class BillingMeterEngine {
 
   private resetSyncTimer(): void {
     if (this.syncTimer) clearInterval(this.syncTimer);
-    const ms = Math.max(2, this.config.syncIntervalMin || 10) * 60_000;
+    const ms = Math.max(1, this.config.syncIntervalMin || 2) * 60_000;
     this.syncTimer = setInterval(() => void this.syncOfficial(false), ms);
   }
 
@@ -200,20 +202,20 @@ export class BillingMeterEngine {
       if (!this.currentGroup) this.currentGroup = this.meta.selectedGroup;
       if (!this.currentNode) this.currentNode = this.meta.selectedNode;
       const local = readLocalProfileCache(this.meta);
-      if (local.proxyNames.length > 0) this.proxyNames = local.proxyNames;
-      if (this.officialSyncedAt === null || (local.syncedAt > this.officialSyncedAt && local.balanceCny !== null)) {
+      if (local.proxyNames.length > 0 && (!this.connected || this.proxyNames.length === 0)) this.proxyNames = local.proxyNames;
+      if (local.balanceCny !== null && (this.officialSyncedAt === null || (local.syncedAt > 0 && local.syncedAt > this.officialSyncedAt))) {
         this.applyOfficial(local);
       }
     } catch { /* ignore */ }
   }
 
-  private applyOfficial(res: OfficialSyncResult): void {
+  private applyOfficial(res: OfficialSyncResult, updateProxyList = false): void {
     if (res.balanceCny !== null) {
       this.officialBalanceCny = res.balanceCny;
       this.sinceSyncDeductedCny = 0;
     }
     if (res.accountStatus) this.accountStatus = res.accountStatus;
-    if (res.proxyNames.length > 0) this.proxyNames = res.proxyNames;
+    if (res.proxyNames.length > 0 && (updateProxyList || !this.connected || this.proxyNames.length === 0)) this.proxyNames = res.proxyNames;
     if (res.totalBytes > 0) this.subTotal = res.totalBytes;
     if (res.uploadBytes > 0 || res.downloadBytes > 0) {
       this.subUpload = res.uploadBytes;
@@ -242,7 +244,8 @@ export class BillingMeterEngine {
         if (this.subLastFetchRes) return this.subLastFetchRes;
         throw new Error(`订阅限流退避中（约 ${Math.ceil((this.subBackoffUntil - now) / 60_000)} 分钟后恢复）`);
       }
-      if (this.subLastFetchRes && now - this.subLastFetchAt < 5 * 60_000) return this.subLastFetchRes;
+      const minGapMs = Math.max(25_000, Math.min(4 * 60_000, Math.round((this.config.syncIntervalMin || 2) * 60_000 * 0.75)));
+      if (this.subLastFetchRes && now - this.subLastFetchAt < minGapMs) return this.subLastFetchRes;
     }
     const proxyPort = this.connected ? (this.mixedPort || 7897) : undefined;
     const p = fetchOfficialSubscription(url, { proxyPort }).then(res => {
@@ -678,7 +681,7 @@ export class BillingMeterEngine {
     let changedNodes: string[] = [];
     try {
       const res = await this.fetchSubGuarded(url, manual);
-      this.applyOfficial(res);
+      this.applyOfficial(res, true);
       if (this.meta && this.endpoint) {
         const applied = applySubscriptionToClash(this.meta, res, this.mixedPort);
         if (applied && (applied.proxiesChanged || manual)) {
@@ -689,8 +692,16 @@ export class BillingMeterEngine {
               logDiag('reload', 'deferred auto reloadConfig while AI stream active', { changed: changedNodes.length });
             } else {
               logDiag('reload', 'calling mihomoApi.reloadConfig', { manual, changed: changedNodes.length });
-              await mihomoApi.reloadConfig(this.endpoint, applied.cvPath);
-              reloaded = true;
+              try {
+                await mihomoApi.reloadConfig(this.endpoint, applied.cvPath);
+                reloaded = true;
+              } catch (reloadErr: any) {
+                logDiag('reload', 'reloadConfig failed; rolling back clash-verge.yaml', { err: reloadErr?.message || String(reloadErr) });
+                if (applied.prevCvRaw) {
+                  try { const tmp = `${applied.cvPath}.rb`; fs.writeFileSync(tmp, applied.prevCvRaw, 'utf8'); fs.renameSync(tmp, applied.cvPath); } catch { /* ignore */ }
+                }
+                throw reloadErr;
+              }
             }
             if (reloaded) {
               await new Promise(r => setTimeout(r, 350));
@@ -758,11 +769,23 @@ export class BillingMeterEngine {
       );
     }
     if (!this.endpoint) {
+      this.offlineDeadProxyTicks += 1;
       if (this.manageKernel && this.config.autoStartCore && Date.now() - this.lastKernelTry > 10_000) {
         this.lastKernelTry = Date.now();
         if (this.kernel.start(this.config.customKernelPath)) {
           if (this.wasSysProxyEnabled) this.startupAutoProxyPending = true;
           setTimeout(() => void this.tick(), 350);
+        }
+      }
+      if (this.manageKernel && !this.kernel.isRunning() && this.offlineDeadProxyTicks === 15) {
+        const ps = await readSystemProxyState();
+        if (ps.enabled && ps.server === `127.0.0.1:${this.mixedPort || 7897}`) {
+          this.wasSysProxyEnabled = true;
+          await setSystemProxyEnabled(false).catch(() => {});
+          syncVergeSysProxy(false);
+          this.systemProxyEnabled = false;
+          logDiag('sysproxy', 'auto-disabled dead local system proxy after 15s offline');
+          this.pushAlert('dead-proxy', 'warn', '代理内核未运行，已自动关闭系统代理', '已自动放行直连网络避免国内外断网；内核恢复后将自动重连', 60_000);
         }
       }
       this.connected = false;
@@ -773,6 +796,7 @@ export class BillingMeterEngine {
       return;
     }
     try {
+      this.offlineDeadProxyTicks = 0;
       if (!this.connected) {
         const ver = await mihomoApi.getVersion(this.endpoint);
         this.clashVersion = ver.version || 'mihomo';
@@ -882,11 +906,14 @@ export class BillingMeterEngine {
       if (last && typeof last.delay === 'number' && last.delay > 0) this.nodeDelays.set(k, last.delay);
     }
     const bal = parseBalanceFromNames(names);
-    if (bal.balanceCny !== null && (this.officialBalanceCny === null || Math.abs(bal.balanceCny - this.officialBalanceCny) >= 0.005)) {
+    const prevMihomoBal = this.lastMihomoBalanceCny;
+    if (bal.balanceCny !== null) this.lastMihomoBalanceCny = bal.balanceCny;
+    const mihomoBalChanged = bal.balanceCny !== null && prevMihomoBal !== null && Math.abs(bal.balanceCny - prevMihomoBal) >= 0.005;
+    if (bal.balanceCny !== null && (this.officialBalanceCny === null || mihomoBalChanged)) {
       this.officialBalanceCny = bal.balanceCny;
       this.sinceSyncDeductedCny = 0;
       if (bal.accountStatus) this.accountStatus = bal.accountStatus;
-      this.officialSyncedAt = Date.now();
+      this.officialSyncedAt = mihomoBalChanged ? Date.now() : (this.meta?.updated || Date.now());
     }
     const preferred = proxies[this.profileName]
       || proxies[this.currentGroup]

@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.6';
+export const APP_VERSION = '2.4.7';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,19 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.7',
+    date: '2026-12-28',
+    headline: '修复官方余额同步回弹、多端准实时校准与防断网安全保护',
+    summary: '根治手动/自动同步官方余额后被旧节点配置覆盖回弹的问题，新增最低 1 分钟纯内存只读余额校准下拉菜单（绝不重载节点），并加入重载失败回滚与死代理自动放行直连双保险。',
+    url: `${RELEASES_URL}/tag/v2.4.7`,
+    items: [
+      { tag: 'fix', title: '彻底修复同步官方余额后数秒内回弹为旧值', desc: '本地内核轮询仅在内核自身配置信息节点真正变化时才采纳余额，不再用旧配置文件里的历史余额覆盖刚同步的最新官方余额，并修复本地缓存缺时间戳时的回退问题。' },
+      { tag: 'feat', title: '多端准实时官方余额同步（最低 1 分钟，不碰梯子）', desc: '解除后台 5 分钟硬缓存限制，支持 1 / 2 / 5 / 10 分钟纯内存只读拉取官方余额（适合电脑与手机共用同一订阅）；全程不写配置、不重载内核、不断开当前代理连接。' },
+      { tag: 'ui', title: '余额卡片新增悬浮玻璃同步频率选项卡', desc: '点击余额卡片右上角频率徽标即可展开玻璃下拉菜单，直观选择同步周期并附带「立即同步官方余额」快捷项。' },
+      { tag: 'fix', title: '新增节点重载失败自动回滚与死代理自动放行保护', desc: '更新节点写盘前自动备份原配置并在 reloadConfig 失败时即时回滚；若托管内核异常失联超 15 秒，自动关闭指向本地死端口的系统代理放行直连网络，杜绝国内外全断网锁死。' }
+    ]
+  },
   {
     version: '2.4.6',
     date: '2026-12-25',
