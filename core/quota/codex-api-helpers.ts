@@ -29,7 +29,8 @@ export function normalizeDisplayUnit(monCfg: MonitorConfig): ApiDisplayUnit {
 export function resolveProviderRuntime(
   monCfg: MonitorConfig,
   p: DiscoveredApiProvider,
-  pricing: ProviderPricingData | null
+  pricing: ProviderPricingData | null,
+  inferredGroupRatio?: number | null
 ): ResolvedProviderRuntime {
   const prof: ApiProviderSettings | undefined = monCfg.codexApiProfiles?.[p.key];
   const enabled = prof?.enabled !== false;
@@ -46,8 +47,9 @@ export function resolveProviderRuntime(
   const groups = pricing?.groups || [];
   const autoGroupMode = !customRatio && group === 'auto';
   const selGrp = groups.find(g => g.name === group) || groups.find(g => g.name === 'default') || groups[0];
-  const effectiveGroupRatio = customRatio ?? (selGrp?.ratio || 1);
-  const effectiveGroup = customRatio ? '自定义' : autoGroupMode ? '自动按模型' : (selGrp?.name || 'default');
+  const validInferred = typeof inferredGroupRatio === 'number' && Number.isFinite(inferredGroupRatio) && inferredGroupRatio > 0 ? inferredGroupRatio : null;
+  const effectiveGroupRatio = customRatio ?? (selGrp?.ratio || validInferred || 1);
+  const effectiveGroup = customRatio ? '自定义' : autoGroupMode ? '自动按模型' : (selGrp?.name || (validInferred ? '接口实测倍率' : 'default'));
 
   const siteCnyRate = pricing?.siteCnyRate || 0;
   const rawCny = prof?.cnyRate !== undefined ? prof.cnyRate : legacyCny;
@@ -85,7 +87,7 @@ export interface SnapshotBuildArgs {
   dshTurns: GenericTurn[];
   dshProvidersRaw: DshProviderInfo[];
   pricingMap: Map<string, { data: ProviderPricingData | null; at: number }>;
-  balanceMap: Map<string, { res: { balanceUsd: number | null; totalUsd: number | null; usedUsd: number | null; error: string | null }; at: number }>;
+  balanceMap: Map<string, { res: { balanceUsd: number | null; totalUsd: number | null; usedUsd: number | null; inferredGroupRatio?: number | null; error: string | null }; at: number }>;
   resolveKey: (p: DiscoveredApiProvider) => { key: string; source: CodexApiSnapshot['keySource'] };
   lastError: string | null;
 }
@@ -125,7 +127,8 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
   const rtByKey = new Map<string, { prov: DiscoveredApiProvider; rt: ResolvedProviderRuntime; pricing: ProviderPricingData | null; pricingAt: number }>();
   for (const p of discovery.providers) {
     const pe = pricingMap.get(p.origin);
-    rtByKey.set(p.key, { prov: p, rt: resolveProviderRuntime(monCfg, p, pe?.data || null), pricing: pe?.data || null, pricingAt: pe?.at || 0 });
+    const balRatio = balanceMap.get(p.key)?.res.inferredGroupRatio ?? null;
+    rtByKey.set(p.key, { prov: p, rt: resolveProviderRuntime(monCfg, p, pe?.data || null, balRatio), pricing: pe?.data || null, pricingAt: pe?.at || 0 });
   }
 
   const provSummaries: ApiProviderSummary[] = discovery.providers.map(p => {
@@ -163,6 +166,7 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
       siteUrl: pricing?.siteUrl || p.origin, activeModel: lastModel || fallbackModel,
       clients: p.clients, codexProviderIds: p.codexProviderIds, dshProviderIds: p.dshProviderIds,
       enabled: rt.enabled, isManual: Boolean(p.isManual), pricingSyncedAt: pricingAt || null, pricingCount: table.size,
+      siteType: pricing?.siteType || 'unknown', pricingNote: pricing?.pricingNote || null,
       siteCnyRate: rt.siteCnyRate, effectiveCnyRate: rate,
       availableGroups: pricing?.groups || [], effectiveGroup: rt.effectiveGroup,
       effectiveGroupRatio: rt.effectiveGroupRatio, autoGroupMode: rt.autoGroupMode,
@@ -341,6 +345,8 @@ export function buildMultiApiSnapshot(args: SnapshotBuildArgs): CodexApiSnapshot
     balanceError: aggBalErr,
     pricingSyncedAt: activeProv?.pricingSyncedAt ?? refProv?.pricingSyncedAt ?? null,
     pricingCount: activeProv ? activeProv.pricingCount : provSummaries.reduce((a, p) => a + p.pricingCount, 0),
+    siteType: activeProv ? (activeProv.siteType || 'unknown') : 'unknown',
+    pricingNote: activeProv ? (activeProv.pricingNote || null) : null,
     availableGroups: activeProv?.availableGroups || [],
     effectiveGroup: activeProv ? activeProv.effectiveGroup : '各渠道独立',
     effectiveGroupRatio: activeProv ? activeProv.effectiveGroupRatio : 1,

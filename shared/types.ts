@@ -322,6 +322,8 @@ export interface ApiProviderSummary {
   isManual?: boolean;
   pricingSyncedAt: number | null;
   pricingCount: number;
+  siteType?: 'newapi' | 'sub2api' | 'unknown';
+  pricingNote?: string | null;
   siteCnyRate: number;
   effectiveCnyRate: number;
   availableGroups: CodexApiGroupOption[];
@@ -468,6 +470,8 @@ export interface CodexApiSnapshot {
   balanceError: string | null;
   pricingSyncedAt: number | null;
   pricingCount: number;
+  siteType?: 'newapi' | 'sub2api' | 'unknown';
+  pricingNote?: string | null;
   availableGroups: CodexApiGroupOption[];
   effectiveGroup: string;
   effectiveGroupRatio: number;

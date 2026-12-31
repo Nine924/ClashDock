@@ -192,9 +192,18 @@ export function CodexApiCard({ api, config, onUpdateConfig, onBindKey, onUnbindK
                 <span key={s.id} className={`api-src-tag ${s.id}`} title={`${s.label} · 渠道 ${s.providerName || s.providerId}`}>{s.shortLabel}</span>
               );
             })}
-            <div className="q-sub tabular" style={{ marginTop: 0 }}>
+            <div
+              className="q-sub tabular"
+              style={{ marginTop: 0, cursor: api.siteType === 'sub2api' && api.pricingCount === 0 ? 'pointer' : undefined }}
+              title={api.pricingNote || undefined}
+              onClick={api.siteType === 'sub2api' && api.pricingCount === 0 ? () => { setDrawerTab('config'); setShowDrawer(true); } : undefined}
+            >
               {api.remoteBalanceEnabled ? '远程余额同步已开启' : '纯本地日志推算 · 零 Key 请求'}
-              {api.pricingCount > 0 ? ` · ${api.pricingCount} 项公开定价` : ' · 内置参考单价'}
+              {api.pricingCount > 0
+                ? ` · ${api.pricingCount} 项公开定价`
+                : api.siteType === 'sub2api'
+                  ? ` · ${config.codexApiProfiles?.[api.activeProviderKey]?.cnyRate ? 'Sub2API 参考单价' : 'Sub2API 需手填汇率/倍率'}`
+                  : ' · 内置参考单价'}
             </div>
           </div>
           <div className="api-scope-wrap" ref={scopeRef}>

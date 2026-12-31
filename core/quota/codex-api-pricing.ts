@@ -17,6 +17,8 @@ export interface CodexModelRate {
 
 export interface ProviderPricingData {
   siteUrl: string;
+  siteType?: 'newapi' | 'sub2api' | 'unknown';
+  pricingNote?: string | null;
   siteCnyRate: number;
   quotaPerUnit: number;
   groups: CodexApiGroupOption[];
@@ -102,7 +104,64 @@ export function parseNewApiPricing(pricingJson: any, statusJson: any, fallbackOr
     const cr = Number(row.cache_ratio) > 0 ? in1 * Number(row.cache_ratio) : in1 * 0.1;
     models.set(name, { inputPer1M: in1, outputPer1M: out1, cacheReadPer1M: cr, cacheWritePer1M: in1, ...meta });
   }
-  return { siteUrl, siteCnyRate, quotaPerUnit, groups, models };
+  return { siteUrl, siteType: 'newapi', pricingNote: null, siteCnyRate, quotaPerUnit, groups, models };
+}
+
+function toPer1M(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n < 0.01 ? n * 1_000_000 : n;
+}
+
+export function parseSub2ApiPricing(publicJson: any, plazaJson: any, fallbackOrigin: string): ProviderPricingData {
+  const d = publicJson?.data || publicJson || {};
+  const rawBase = String(d.api_base_url || '').trim();
+  const siteUrl = /^https?:\/\//i.test(rawBase) ? rawBase.replace(/\/+$/, '') : fallbackOrigin;
+  const plaza = plazaJson?.data || plazaJson || {};
+  const rawGroups: any[] = Array.isArray(plaza?.groups) ? plaza.groups : [];
+  const grpMap = new Map<string, CodexApiGroupOption>();
+  const modelRatios = new Map<string, { rate: CodexModelRate; groups: string[]; ratios: number[] }>();
+  for (const g of rawGroups) {
+    const gName = String(g?.name || '').trim();
+    const gRatio = Number(g?.user_rate_multiplier ?? g?.rate_multiplier);
+    const validRatio = Number.isFinite(gRatio) && gRatio > 0 ? gRatio : 1;
+    if (gName && !grpMap.has(gName)) {
+      grpMap.set(gName, { name: gName, ratio: validRatio, desc: String(g?.description || g?.platform || '').trim() || undefined });
+    }
+    for (const m of Array.isArray(g?.models) ? g.models : []) {
+      const mName = String(m?.name || '').trim().toLowerCase();
+      if (!mName) continue;
+      const p = m?.pricing || null;
+      const op = m?.official_pricing || null;
+      const perReq = Number(p?.per_request_price);
+      const in1 = toPer1M(op?.input_price ?? p?.input_price);
+      const out1 = toPer1M(op?.output_price ?? p?.output_price);
+      const cr1 = toPer1M(op?.cache_read_price ?? p?.cache_read_price) || (in1 > 0 ? in1 * 0.1 : 0);
+      const cc1 = toPer1M(op?.cache_write_price ?? p?.cache_write_price) || in1;
+      let rate: CodexModelRate | null = null;
+      if (Number.isFinite(perReq) && perReq > 0 && in1 <= 0 && out1 <= 0) {
+        rate = { inputPer1M: 0, outputPer1M: 0, cacheReadPer1M: 0, cacheWritePer1M: 0, fixedPerCall: perReq };
+      } else if (in1 > 0 || out1 > 0) {
+        rate = { inputPer1M: in1, outputPer1M: out1 || in1 * 4, cacheReadPer1M: cr1, cacheWritePer1M: cc1 };
+      }
+      if (!rate) continue;
+      let entry = modelRatios.get(mName);
+      if (!entry) { entry = { rate, groups: [], ratios: [] }; modelRatios.set(mName, entry); }
+      if (gName && !entry.groups.includes(gName)) { entry.groups.push(gName); entry.ratios.push(validRatio); }
+    }
+  }
+  const groups = [...grpMap.values()].sort((a, b) => a.ratio - b.ratio || a.name.localeCompare(b.name));
+  const models = new Map<string, CodexModelRate>();
+  for (const [k, e] of modelRatios) {
+    const autoGroupRatio = e.ratios.length ? Number((e.ratios.reduce((a, b) => a + b, 0) / e.ratios.length).toFixed(4)) : undefined;
+    models.set(k, e.groups.length ? { ...e.rate, enableGroups: e.groups, autoGroupRatio } : e.rate);
+  }
+  const pricingNote = models.size > 0
+    ? 'Sub2API 模型广场定价（站内人民币换算比例需手动填写）'
+    : (d.model_plaza_enabled && d.model_plaza_require_auth
+      ? 'Sub2API 已开启模型广场登录限制，无法免登录拉取倍率与汇率'
+      : 'Sub2API 未公开价格表与人民币汇率，请手动填写倍率与换算比例');
+  return { siteUrl, siteType: 'sub2api', pricingNote, siteCnyRate: 0, quotaPerUnit: 500_000, groups, models };
 }
 
 export function lookupCodexModelRate(model: string, table: Map<string, CodexModelRate>): CodexModelRate {

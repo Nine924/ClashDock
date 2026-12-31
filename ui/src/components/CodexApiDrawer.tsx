@@ -99,6 +99,11 @@ export function CodexApiDrawer({ api, config, initialTab = 'config', onUpdateCon
           ))}
         </div>
       </div>
+      {target && target.siteType === 'sub2api' && (
+        <div style={{ fontSize: 10.5, lineHeight: 1.45, color: 'var(--text-2)', background: 'rgba(14,165,233,0.08)', border: '1px solid rgba(14,165,233,0.22)', borderRadius: 8, padding: '6px 8px', marginBottom: 4 }}>
+          {target.pricingNote || '检测到 Sub2API 站点'}。可在下方填写实际倍率与站内换算比例；若为自有 Key，也可展开底部「远程查官方余额」同步真实余额与实测倍率。
+        </div>
+      )}
       {target && target.availableGroups.length > 0 && (
         <div className="form-row">
           <span>{list.length > 1 ? '该站分组倍率' : '中转站分组倍率'}</span>
@@ -130,7 +135,7 @@ export function CodexApiDrawer({ api, config, initialTab = 'config', onUpdateCon
             <span title="若该站返回的是站内额度/美元而非人民币，可在此设置 1 站内额度折合多少元人民币；留空自动按站点配置换算">站内换算人民币比例</span>
             <input
               className="inp tabular" style={{ width: 96 }}
-              placeholder={`自动 (×${target.siteCnyRate > 0 ? target.siteCnyRate : 7.2})`}
+              placeholder={target.siteCnyRate > 0 ? `自动 (×${target.siteCnyRate})` : (target.siteType === 'sub2api' ? '需手填 (默认×7.2)' : '自动 (×7.2)')}
               value={rateDraft} onChange={e => setRateDraft(e.target.value)}
               onBlur={() => {
                 const n = parseFloat(rateDraft);

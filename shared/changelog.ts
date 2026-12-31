@@ -1,6 +1,6 @@
 import type { ReleaseNote, UpdateInfo } from './types';
 
-export const APP_VERSION = '2.4.8';
+export const APP_VERSION = '2.4.9';
 export const GITHUB_REPO = 'Nine924/ClashDock';
 export const RELEASES_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=8`;
@@ -20,6 +20,18 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export const EMBEDDED_RELEASES: ReleaseNote[] = [
+  {
+    version: '2.4.9',
+    date: '2026-12-31',
+    headline: '新增 Sub2API 中转站架构适配、公开模型广场解析与 /v1/usage 余额同步',
+    summary: '除了 New-API / One-API 外，现已支持自动识别 Sub2API 架构中转站，开放模型广场时自动解析分组倍率与单价，并可选接入 /v1/usage 同步真实余额与实测倍率。',
+    url: `${RELEASES_URL}/tag/v2.4.9`,
+    items: [
+      { tag: 'feat', title: '自动识别 Sub2API 站点并解析公开模型广场', desc: '当站点不提供 /api/pricing 与 /api/status 时，自动探测 /api/v1/settings/public 识别 Sub2API 架构；未开启登录限制时自动拉取 /api/v1/model-plaza 解析各分组倍率与模型单价，避免误用默认参数。' },
+      { tag: 'feat', title: '可选接入 Sub2API GET /v1/usage 余额与实测倍率', desc: '在高级选项手动开启远程余额查询时，自动适配 Sub2API 钱包余额、限额 Key 与订阅模式；未手填倍率时还会根据接口返回的 actual_cost / cost 自动推算真实计费倍率（默认仍零 Key 请求）。' },
+      { tag: 'ui', title: '明确展示 Sub2API 定价与汇率手填引导', desc: '针对开启模型广场登录限制或不公开汇率的 Sub2API 站点，在卡片副标题与配置抽屉展示清晰提示与一键直达入口，并优化汇率占位文案避免默认 7.2 造成误算。' }
+    ]
+  },
   {
     version: '2.4.8',
     date: '2026-12-28',

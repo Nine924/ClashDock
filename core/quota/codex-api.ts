@@ -7,7 +7,7 @@ import tls from 'node:tls';
 import type { ApiClientSource, CodexApiSnapshot, FingerprintProbeRequest, FingerprintProbeResult, MonitorConfig } from '../../shared/types';
 import { todayKey } from '../store';
 import { buildMultiApiSnapshot, resolveProviderRuntime } from './codex-api-helpers';
-import { parseNewApiPricing, type ProviderPricingData } from './codex-api-pricing';
+import { parseNewApiPricing, parseSub2ApiPricing, type ProviderPricingData } from './codex-api-pricing';
 import { CodexApiVault, readSystemEnvVar } from './codex-api-vault';
 import { DshSessionScanner, readDshApiConfig, readDshCredentialRef, type ParsedDshConfig } from './dsh-api-reader';
 import { runModelFingerprintProbe } from './model-fingerprint';
@@ -33,6 +33,7 @@ interface RemoteBalanceRes {
   balanceUsd: number | null;
   totalUsd: number | null;
   usedUsd: number | null;
+  inferredGroupRatio?: number | null;
   error: string | null;
 }
 
@@ -74,12 +75,42 @@ async function fetchJsonSmart(urlStr: string, headers: Record<string, string>, p
   }
 }
 
-async function fetchRemoteBalance(origin: string, apiKey: string, quotaPerUnit = 500_000, proxyPort?: number): Promise<RemoteBalanceRes> {
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+async function trySub2ApiUsage(origin: string, hdr: Record<string, string>, proxyPort?: number): Promise<RemoteBalanceRes | null> {
+  const u = await fetchJsonSmart(`${origin}/v1/usage`, hdr, proxyPort);
+  if (!u || typeof u !== 'object') return null;
+  const d = (u.data && typeof u.data === 'object' && !('remaining' in u) && !('balance' in u) && !('quota' in u)) ? u.data : u;
+  const avail = numOrNull(d.remaining ?? d.quota?.remaining ?? d.balance);
+  const tot = numOrNull(d.quota?.limit ?? d.quota?.total ?? d.subscription?.monthly_limit_usd ?? d.subscription?.daily_limit_usd);
+  const used = numOrNull(d.quota?.used ?? d.usage?.total?.actual_cost ?? d.usage?.today?.actual_cost ?? d.subscription?.monthly_usage_usd ?? d.subscription?.daily_usage_usd);
+  if (avail === null && used === null && tot === null) return null;
+  const baseCost = numOrNull(d.usage?.total?.cost) ?? numOrNull(d.usage?.today?.cost);
+  const actCost = numOrNull(d.usage?.total?.actual_cost) ?? numOrNull(d.usage?.today?.actual_cost);
+  let inferredGroupRatio: number | null = null;
+  if (baseCost !== null && baseCost > 0 && actCost !== null && actCost > 0) {
+    const r = Number((actCost / baseCost).toFixed(4));
+    if (r >= 0.01 && r <= 20) inferredGroupRatio = r;
+  }
+  return { balanceUsd: avail, totalUsd: tot, usedUsd: used, inferredGroupRatio, error: null };
+}
+
+async function fetchRemoteBalance(origin: string, apiKey: string, quotaPerUnit = 500_000, proxyPort?: number, siteType?: 'newapi' | 'sub2api' | 'unknown'): Promise<RemoteBalanceRes> {
   const hdr = { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' };
   const now = new Date();
   const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   const end = todayKey(new Date(now.getTime() + 86_400_000));
   let lastErr = '';
+  if (siteType === 'sub2api') {
+    try {
+      const subRes = await trySub2ApiUsage(origin, hdr, proxyPort);
+      if (subRes) return subRes;
+    } catch (e: any) { lastErr = e?.message || ''; }
+  }
   try {
     const tu = await fetchJsonSmart(`${origin}/api/usage/token/`, hdr, proxyPort);
     const d = tu?.data;
@@ -117,6 +148,12 @@ async function fetchRemoteBalance(origin: string, apiKey: string, quotaPerUnit =
       if (Number.isFinite(avail) || Number.isFinite(tot)) {
         return { totalUsd: Number.isFinite(tot) ? tot : null, usedUsd: Number.isFinite(used) ? used : null, balanceUsd: Number.isFinite(avail) ? avail : (Number.isFinite(tot) && Number.isFinite(used) ? Math.max(0, tot - used) : null), error: null };
       }
+    } catch (e: any) { if (!lastErr) lastErr = e?.message || ''; }
+  }
+  if (siteType !== 'sub2api') {
+    try {
+      const subRes = await trySub2ApiUsage(origin, hdr, proxyPort);
+      if (subRes) return subRes;
     } catch (e: any) { if (!lastErr) lastErr = e?.message || ''; }
   }
   return { balanceUsd: null, totalUsd: null, usedUsd: null, error: lastErr || '该 API 站点不支持余额查询接口' };
@@ -307,7 +344,17 @@ export class CodexApiMonitor {
             fetchJsonSmart(`${p.origin}/api/pricing`, { Accept: 'application/json' }, proxyPort).catch(() => null),
             fetchJsonSmart(`${p.origin}/api/status`, { Accept: 'application/json' }, proxyPort).catch(() => null)
           ]);
-          const parsed = (pJson?.data || sJson?.data) ? parseNewApiPricing(pJson, sJson, p.origin) : null;
+          let parsed = (pJson?.data || sJson?.data) ? parseNewApiPricing(pJson, sJson, p.origin) : null;
+          if (!parsed) {
+            const subPub = await fetchJsonSmart(`${p.origin}/api/v1/settings/public`, { Accept: 'application/json' }, proxyPort).catch(() => null);
+            const sd = subPub?.data;
+            if (sd && typeof sd === 'object' && ('model_plaza_enabled' in sd || 'site_name' in sd || 'registration_enabled' in sd)) {
+              const plazaJson = (sd.model_plaza_enabled && !sd.model_plaza_require_auth)
+                ? await fetchJsonSmart(`${p.origin}/api/v1/model-plaza`, { Accept: 'application/json' }, proxyPort).catch(() => null)
+                : null;
+              parsed = parseSub2ApiPricing(subPub, plazaJson, p.origin);
+            }
+          }
           this.pricingMap.set(p.origin, { data: parsed, at: now });
         } catch {
           if (!curPricing) this.pricingMap.set(p.origin, { data: null, at: now });
@@ -319,8 +366,8 @@ export class CodexApiMonitor {
         const { key } = this.resolveKeyForProvider(p);
         const curBal = this.balanceMap.get(p.key);
         if (key && (force || !curBal || now - curBal.at > 120_000)) {
-          const qpu = this.pricingMap.get(p.origin)?.data?.quotaPerUnit || 500_000;
-          const res = await fetchRemoteBalance(p.origin, key, qpu, proxyPort);
+          const pd = this.pricingMap.get(p.origin)?.data;
+          const res = await fetchRemoteBalance(p.origin, key, pd?.quotaPerUnit || 500_000, proxyPort, pd?.siteType);
           this.balanceMap.set(p.key, { res, at: now });
         }
       }
